@@ -576,14 +576,16 @@ Scope {
         property real grain: 0.03
         property real blur: 5               // backdrop blur radius, px (settings slider)
         property bool debug: false
+        property bool compositor: true      // hyprglass (fork, shape maps) draws the glass and its rim: the flat pane is only a light fill
         signal shaderError()
 
         Rectangle {
             visible: !g.liquid
             anchors.fill: parent
             radius: g.cornerR
-            color: g.dark ? Qt.rgba(0.12, 0.12, 0.13, 0.30 + g.tint * 0.9) : Qt.rgba(1, 1, 1, 0.30 + g.tint * 0.7)
-            border.width: 1
+            color: g.compositor ? (g.dark ? Qt.rgba(0.12, 0.12, 0.13, 0.12) : Qt.rgba(1, 1, 1, 0.12))
+                                : (g.dark ? Qt.rgba(0.12, 0.12, 0.13, 0.30 + g.tint * 0.9) : Qt.rgba(1, 1, 1, 0.30 + g.tint * 0.7))
+            border.width: g.compositor ? 0 : 1
             border.color: g.dark ? Qt.rgba(1, 1, 1, 0.18) : Qt.rgba(1, 1, 1, 0.55)
         }
         Loader {
@@ -698,6 +700,7 @@ Scope {
         property bool debug: false
         property real outlineW: 0.55        // outlined slabs (Spotlight): border thickness, px
         property real outlineA: 0.9         // border opacity (0..1)
+        property bool compositor: true      // hyprglass (fork, shape maps) draws the glass and its rim: the flat pane is only a light fill
         signal failed()
     }
 
@@ -728,10 +731,12 @@ Scope {
             anchors.fill: parent
             radius: gg.cornerR
             // identical to the Dock's "Normal Blur" pane: a translucent tint over the compositor blur
-            color: gg.gx.dark ? Qt.rgba(0.10, 0.10, 0.11, gg.gx.tint) : Qt.rgba(1, 1, 1, gg.gx.tint * 0.55)
-            border.width: 1
+            color: gg.gx.compositor ? (gg.gx.dark ? Qt.rgba(0.10, 0.10, 0.11, 0.10) : Qt.rgba(1, 1, 1, 0.10))
+                                    : (gg.gx.dark ? Qt.rgba(0.10, 0.10, 0.11, gg.gx.tint) : Qt.rgba(1, 1, 1, gg.gx.tint * 0.55))
+            border.width: gg.gx.compositor ? 0 : 1
             border.color: gg.gx.dark ? Qt.rgba(0, 0, 0, 0.45) : Qt.rgba(0, 0, 0, 0.12)
             Rectangle {
+                visible: !gg.gx.compositor
                 anchors.fill: parent
                 anchors.margins: 1
                 radius: parent.radius - 1
@@ -775,7 +780,7 @@ Scope {
             }
         }
         Rectangle {   // the thin outline
-            visible: gg.outline
+            visible: gg.outline && !gg.gx.compositor
             anchors.fill: parent
             radius: gg.cornerR
             color: "transparent"
@@ -3141,6 +3146,8 @@ Scope {
             WlrLayershell.keyboardFocus: (ui.pop === "wifi" && ui.wifiPrompt !== "") ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
             mask: Region { item: maskItem; Region { item: toastMask } }
+            // where hyprglass may draw (shapes come from what is drawn): the popover area, not the bar strip
+            BackgroundEffect.blurRegion: Region { x: 0; y: root.barHeight; width: win.width; height: root.popRoom }
 
             Item {
                 id: ui
