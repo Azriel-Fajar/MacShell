@@ -6188,7 +6188,13 @@ Scope {
         PanelWindow {
             id: spotWin
             screen: perScreen.modelData
-            visible: (ui.pop === "spot" && lumHub.readyFor === "spot") || spot.opacity > 0     // waits for the first brightness reading, so the colours are right from the very first frame
+            readonly property bool want: (ui.pop === "spot" && lumHub.readyFor === "spot") || spot.opacity > 0     // waits for the first brightness reading, so the colours are right from the very first frame
+            // Hide only once `want` has stayed false: starting the close transition snaps opacity to 0 for an instant before the
+            // fade sets it back, which unmapped the layer and mapped a new one that drew nothing for ~200 ms (the close flicker).
+            property bool shown: false
+            onWantChanged: { if (want) shown = true; else spotHide.restart(); }
+            Timer { id: spotHide; interval: 50; onTriggered: spotWin.shown = spotWin.want }
+            visible: shown
             onVisibleChanged: root.popCount += (visible ? 1 : -1)     // keeps the window-geometry poller running while Spotlight is open
             anchors { left: true; right: true; top: true; bottom: true }
             color: "transparent"
