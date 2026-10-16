@@ -6175,8 +6175,11 @@ Scope {
             WlrLayershell.namespace: "macbarbg"
             WlrLayershell.layer: WlrLayer.Bottom
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+            // the bar's shape for the compositor (ext-background-effect): hyprglass draws its glass there
+            BackgroundEffect.blurRegion: Region { item: barBgFill }
 
             Rectangle {
+                id: barBgFill
                 anchors.fill: parent
                 color: root.darkMode ? Qt.rgba(0.10, 0.10, 0.11, root.barBgOpacity) : Qt.rgba(1, 1, 1, root.barBgOpacity)
             }

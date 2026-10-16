@@ -2990,6 +2990,8 @@ Scope {
             WlrLayershell.layer: WlrLayer.Top
 
             mask: Region { item: maskItem }
+            // the pill's shape for the compositor (ext-background-effect): hyprglass draws its glass there
+            BackgroundEffect.blurRegion: Region { item: dock }
 
             Item {
                 id: ui
