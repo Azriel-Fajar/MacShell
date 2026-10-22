@@ -1357,13 +1357,13 @@ Scope {
     // system stats (cpu / ram / net / disk bar widgets), sampled every 2 s while any of them is shown
     readonly property bool statsOn: barWidgetEnabled("cpu") || barWidgetEnabled("ram") || barWidgetEnabled("net") || barWidgetEnabled("disk")
     property int cpuPct: 0
-    property real ramAvailGiB: 0
-    property real ramTotalGiB: 0
+    property real ramUsedGiB: 0
     property int ramPct: 0
     property real netDown: 0                   // bytes/s
     property real netUp: 0
     property int diskPct: 0
     property real diskFreeGiB: 0
+    property real diskTotalGiB: 0
     property var statsPrev: null               // { idle, total, rx, tx, t }
     function fmtRate(b) {
         if (b >= 1048576) return (b / 1048576).toFixed(b >= 10485760 ? 0 : 1) + "M";
@@ -1393,11 +1393,11 @@ Scope {
                     root.netUp = Math.max(0, (tx - p.tx) / dt);
                 }
                 root.statsPrev = { idle: idle, total: total, rx: rx, tx: tx, t: now };
-                root.ramAvailGiB = memAvail / 1048576;
-                root.ramTotalGiB = memTotal / 1048576;
+                root.ramUsedGiB = (memTotal - memAvail) / 1048576;
                 root.ramPct = Math.round(100 * (memTotal - memAvail) / memTotal);
                 root.diskPct = parseInt(d[4]) || 0;
                 root.diskFreeGiB = Number(d[3]) / 1048576;
+                root.diskTotalGiB = Number(d[1]) / 1048576;
             }
         }
     }
@@ -3225,8 +3225,8 @@ Scope {
                 property int calMonth: 0
                 property string wifiPrompt: ""      // ssid whose password field is open in the Wi-Fi popover
                 property bool ccEdit: false         // Control Center is in "Edit Controls" mode
-                property bool ramTip: false         // RAM widget hovered: show the available-memory capsule
-                property real ramTipX: 0
+                property bool diskTip: false        // storage widget hovered: show the free-space capsule
+                property real diskTipX: 0
                 property var trayItem: null         // SystemTrayItem whose menu is open in the tray popover
                 property var trayStack: []          // submenu path (QsMenuEntry objects) inside that menu
                 Timer { interval: 400; repeat: true; running: ui.pop === "vol"; onTriggered: root.audioTick++ }
@@ -3356,7 +3356,7 @@ Scope {
                 }
                 // bounding box of all glass that is on screen right now (popovers, notification popups) + a refraction margin
                 readonly property rect glassRect: {
-                    var items = [menuPop, cc, cal, wifiPop, trayPop, notifPop, toastArea, volPop, kbPop, levelOsd, ramTip], x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, any = false;
+                    var items = [menuPop, cc, cal, wifiPop, trayPop, notifPop, toastArea, volPop, kbPop, levelOsd, diskTip], x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, any = false;
                     for (var i = 0; i < items.length; i++) {
                         var it = items[i];
                         if (!it.visible) continue;
@@ -3594,13 +3594,13 @@ Scope {
                     onPressed: ui.pop = ""
                 }
 
-                // RAM widget hover: available memory on a small Liquid Glass capsule under the widget
+                // storage widget hover: free space on a small Liquid Glass capsule under the widget
                 Item {
-                    id: ramTip
+                    id: diskTip
                     z: 1000
-                    readonly property bool shown: ui.ramTip && ui.pop === ""
-                    width: ramTipText.implicitWidth + 28; height: 32
-                    x: Math.max(6, Math.min(ui.width - width - 6, ui.ramTipX - width / 2))
+                    readonly property bool shown: ui.diskTip && ui.pop === ""
+                    width: diskTipText.implicitWidth + 28; height: 32
+                    x: Math.max(6, Math.min(ui.width - width - 6, ui.diskTipX - width / 2))
                     y: root.barHeight + 6
                     visible: opacity > 0
                     opacity: shown ? 1 : 0
@@ -3614,7 +3614,7 @@ Scope {
                         shaderUrl: root.glassShaderUrl
                         liquid: root.liquidActive
                         dark: root.darkMode
-                        bx: ramTip.x; by: ramTip.y
+                        bx: diskTip.x; by: diskTip.y
                         cornerR: height / 2
                         tint: root.glassOpacity
                         thickness: 22
@@ -3626,9 +3626,9 @@ Scope {
                         onShaderError: root.glassState = "failed"
                     }
                     Text {
-                        id: ramTipText
+                        id: diskTipText
                         anchors.centerIn: parent
-                        text: root.ramAvailGiB.toFixed(1) + " GB available of " + root.ramTotalGiB.toFixed(1) + " GB"
+                        text: root.diskFreeGiB.toFixed(1) + " GB free of " + root.diskTotalGiB.toFixed(1) + " GB"
                         color: pal.fg
                         font.family: pal.fam; font.pixelSize: 12; font.features: { "tnum": 1 }
                     }
@@ -3891,11 +3891,11 @@ Scope {
                                 id: stat
                                 required property string modelData
                                 readonly property string label: ({ cpu: "CPU", ram: "RAM", net: "↓", disk: "SSD" })[modelData]
-                                readonly property int minW: ({ cpu: 28, ram: 28, net: 70, disk: 50 })[modelData]
+                                readonly property int minW: ({ cpu: 28, ram: 32, net: 70, disk: 28 })[modelData]
                                 readonly property string value: modelData === "cpu" ? root.cpuPct + "%"
-                                    : modelData === "ram" ? root.ramPct + "%"
+                                    : modelData === "ram" ? root.ramUsedGiB.toFixed(1) + "G"
                                     : modelData === "net" ? root.fmtRate(root.netDown) + "  ↑ " + root.fmtRate(root.netUp)
-                                    : root.diskFreeGiB.toFixed(0) + "G free"
+                                    : root.diskPct + "%"
                                 visible: root.barWidgetEnabled(modelData)
                                 width: visible ? statRow.width + 14 : 0; height: 28
                                 Rectangle {
@@ -3925,9 +3925,9 @@ Scope {
                                     id: statMouse
                                     anchors.fill: parent
                                     hoverEnabled: true
-                                    onContainsMouseChanged: if (stat.modelData === "ram") {
-                                        ui.ramTipX = stat.mapToItem(ui, stat.width / 2, 0).x;
-                                        ui.ramTip = containsMouse;
+                                    onContainsMouseChanged: if (stat.modelData === "disk") {
+                                        ui.diskTipX = stat.mapToItem(ui, stat.width / 2, 0).x;
+                                        ui.diskTip = containsMouse;
                                     }
                                     onClicked: root.sh(root.terminal + " -e htop")
                                 }
