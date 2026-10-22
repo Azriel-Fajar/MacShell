@@ -150,7 +150,7 @@ Scope {
         "showSeconds", "showBatteryPercent", "showTray", "showSearch", "barLogoMode", "barCustomLogoPath", "barWidgets", "weekStartsMonday", "terminal", "launcher",
         "filesCmd", "clipboardCmd", "appUsage", "clipHistory", "clipAutoPaste", "emojiRecent", "screenshotDir", "screenshotSave", "screenshotClipboard", "screenshotNotify", "nightTemp", "ccControls", "ccMigRec", "wallpaperDir", "wallpaperFavs", "wallpaperCmd"]
     // Optional bar widgets; tray and Spotlight use their existing showTray/showSearch settings.
-    property var barWidgets: ["appleMenu", "appMenus", "workspaces", "volume", "keyboard", "notifications", "wifi", "bluetooth", "privacy", "controlCenter", "clock"]
+    property var barWidgets: ["appleMenu", "appMenus", "workspaces", "volume", "keyboard", "notifications", "cpu", "ram", "net", "disk", "wifi", "bluetooth", "privacy", "controlCenter", "clock"]
     function barWidgetEnabled(id) { return barWidgets.indexOf(id) >= 0; }
     function resolvedBarLogoUrl() {
         var p = String(barCustomLogoPath || "").trim();
@@ -1352,6 +1352,58 @@ Scope {
             if (!best) best = ps[i];
         }
         return best;
+    }
+
+    // system stats (cpu / ram / net / disk bar widgets), sampled every 2 s while any of them is shown
+    readonly property bool statsOn: barWidgetEnabled("cpu") || barWidgetEnabled("ram") || barWidgetEnabled("net") || barWidgetEnabled("disk")
+    property int cpuPct: 0
+    property real ramUsedGiB: 0
+    property int ramPct: 0
+    property real netDown: 0                   // bytes/s
+    property real netUp: 0
+    property int diskPct: 0
+    property real diskFreeGiB: 0
+    property var statsPrev: null               // { idle, total, rx, tx, t }
+    function fmtRate(b) {
+        if (b >= 1048576) return (b / 1048576).toFixed(b >= 10485760 ? 0 : 1) + "M";
+        if (b >= 1024) return Math.round(b / 1024) + "K";
+        return Math.round(b) + "B";
+    }
+    Process {
+        id: statsProc
+        command: ["sh", "-c", "head -n1 /proc/stat; grep -E '^(MemTotal|MemAvailable):' /proc/meminfo; "
+            + "sed 's/:/ /' /proc/net/dev | awk 'NR>2 && $1!=\"lo\" {rx+=$2; tx+=$10} END {printf \"net %.0f %.0f\\n\", rx, tx}'; "
+            + "df -Pk / | tail -n1"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                var l = text.trim().split("\n");
+                if (l.length < 5) return;
+                var c = l[0].trim().split(/\s+/).slice(1).map(Number);
+                var idle = c[3] + (c[4] || 0), total = 0;
+                for (var i = 0; i < c.length && i < 8; i++) total += c[i];
+                var memTotal = parseInt(l[1].split(/\s+/)[1]), memAvail = parseInt(l[2].split(/\s+/)[1]);
+                var n = l[3].split(/\s+/), rx = Number(n[1]), tx = Number(n[2]);
+                var d = l[4].trim().split(/\s+/);
+                var now = Date.now(), p = root.statsPrev;
+                if (p) {
+                    var dt = Math.max(0.1, (now - p.t) / 1000);
+                    if (total > p.total) root.cpuPct = Math.round(100 * (1 - (idle - p.idle) / (total - p.total)));
+                    root.netDown = Math.max(0, (rx - p.rx) / dt);
+                    root.netUp = Math.max(0, (tx - p.tx) / dt);
+                }
+                root.statsPrev = { idle: idle, total: total, rx: rx, tx: tx, t: now };
+                root.ramUsedGiB = (memTotal - memAvail) / 1048576;
+                root.ramPct = Math.round(100 * (memTotal - memAvail) / memTotal);
+                root.diskPct = parseInt(d[4]) || 0;
+                root.diskFreeGiB = Number(d[3]) / 1048576;
+            }
+        }
+    }
+    Timer {
+        interval: 2000; repeat: true; triggeredOnStart: true
+        running: root.statsOn
+        onTriggered: if (!statsProc.running) statsProc.running = true
+        onRunningChanged: if (!running) root.statsPrev = null
     }
 
     // wifi
@@ -2655,7 +2707,7 @@ Scope {
         barStyle = "liquid"; use24h = true; showDate = true; showSeconds = false; showBatteryPercent = true;
         showTray = true; showSearch = true;
         barLogoMode = "arch"; barCustomLogoPath = "";
-        barWidgets = ["appleMenu", "appMenus", "workspaces", "volume", "keyboard", "notifications", "wifi", "bluetooth", "privacy", "controlCenter", "clock"];
+        barWidgets = ["appleMenu", "appMenus", "workspaces", "volume", "keyboard", "notifications", "cpu", "ram", "net", "disk", "wifi", "bluetooth", "privacy", "controlCenter", "clock"];
         ccControls = ccDefault.slice();
     }
 
@@ -3788,6 +3840,51 @@ Scope {
                             }
                         }
 
+                        // system stats: dim label + value; click opens htop
+                        Repeater {
+                            model: ["cpu", "ram", "net", "disk"]
+                            delegate: Item {
+                                id: stat
+                                required property string modelData
+                                readonly property string label: ({ cpu: "CPU", ram: "RAM", net: "↓", disk: "SSD" })[modelData]
+                                readonly property int minW: ({ cpu: 28, ram: 32, net: 70, disk: 50 })[modelData]
+                                readonly property string value: modelData === "cpu" ? root.cpuPct + "%"
+                                    : modelData === "ram" ? root.ramUsedGiB.toFixed(1) + "G"
+                                    : modelData === "net" ? root.fmtRate(root.netDown) + "  ↑ " + root.fmtRate(root.netUp)
+                                    : root.diskFreeGiB.toFixed(0) + "G free"
+                                visible: root.barWidgetEnabled(modelData)
+                                width: visible ? statRow.width + 14 : 0; height: 28
+                                Rectangle {
+                                    anchors.centerIn: parent
+                                    width: parent.width - 2; height: parent.height - 6; radius: 6
+                                    color: statMouse.containsMouse ? pal.hover : "transparent"
+                                }
+                                Row {
+                                    id: statRow
+                                    anchors.centerIn: parent
+                                    spacing: 4
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: stat.label
+                                        color: pal.fg2
+                                        font.family: pal.fam; font.pixelSize: 11; font.weight: Font.DemiBold
+                                    }
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: Math.max(implicitWidth, stat.minW)
+                                        text: stat.value
+                                        color: pal.fg
+                                        font.family: pal.fam; font.pixelSize: 12; font.features: { "tnum": 1 }
+                                    }
+                                }
+                                MouseArea {
+                                    id: statMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    onClicked: root.sh(root.terminal + " -e htop")
+                                }
+                            }
+                        }
                         // Bluetooth has its own optional widget; it remains visible when the radio is off.
                         Item {
                             visible: root.barWidgetEnabled("bluetooth")
