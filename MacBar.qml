@@ -1357,7 +1357,8 @@ Scope {
     // system stats (cpu / ram / net / disk bar widgets), sampled every 2 s while any of them is shown
     readonly property bool statsOn: barWidgetEnabled("cpu") || barWidgetEnabled("ram") || barWidgetEnabled("net") || barWidgetEnabled("disk")
     property int cpuPct: 0
-    property real ramUsedGiB: 0
+    property real ramAvailGiB: 0
+    property real ramTotalGiB: 0
     property int ramPct: 0
     property real netDown: 0                   // bytes/s
     property real netUp: 0
@@ -1392,7 +1393,8 @@ Scope {
                     root.netUp = Math.max(0, (tx - p.tx) / dt);
                 }
                 root.statsPrev = { idle: idle, total: total, rx: rx, tx: tx, t: now };
-                root.ramUsedGiB = (memTotal - memAvail) / 1048576;
+                root.ramAvailGiB = memAvail / 1048576;
+                root.ramTotalGiB = memTotal / 1048576;
                 root.ramPct = Math.round(100 * (memTotal - memAvail) / memTotal);
                 root.diskPct = parseInt(d[4]) || 0;
                 root.diskFreeGiB = Number(d[3]) / 1048576;
@@ -3223,6 +3225,8 @@ Scope {
                 property int calMonth: 0
                 property string wifiPrompt: ""      // ssid whose password field is open in the Wi-Fi popover
                 property bool ccEdit: false         // Control Center is in "Edit Controls" mode
+                property bool ramTip: false         // RAM widget hovered: show the available-memory capsule
+                property real ramTipX: 0
                 property var trayItem: null         // SystemTrayItem whose menu is open in the tray popover
                 property var trayStack: []          // submenu path (QsMenuEntry objects) inside that menu
                 Timer { interval: 400; repeat: true; running: ui.pop === "vol"; onTriggered: root.audioTick++ }
@@ -3352,7 +3356,7 @@ Scope {
                 }
                 // bounding box of all glass that is on screen right now (popovers, notification popups) + a refraction margin
                 readonly property rect glassRect: {
-                    var items = [menuPop, cc, cal, wifiPop, trayPop, notifPop, toastArea, volPop, kbPop, levelOsd], x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, any = false;
+                    var items = [menuPop, cc, cal, wifiPop, trayPop, notifPop, toastArea, volPop, kbPop, levelOsd, ramTip], x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, any = false;
                     for (var i = 0; i < items.length; i++) {
                         var it = items[i];
                         if (!it.visible) continue;
@@ -3588,6 +3592,46 @@ Scope {
                     visible: ui.pop !== "" && ui.pop !== "spot"
                     acceptedButtons: Qt.AllButtons
                     onPressed: ui.pop = ""
+                }
+
+                // RAM widget hover: available memory on a small Liquid Glass capsule under the widget
+                Item {
+                    id: ramTip
+                    z: 1000
+                    readonly property bool shown: ui.ramTip && ui.pop === ""
+                    width: ramTipText.implicitWidth + 28; height: 32
+                    x: Math.max(6, Math.min(ui.width - width - 6, ui.ramTipX - width / 2))
+                    y: root.barHeight + 6
+                    visible: opacity > 0
+                    opacity: shown ? 1 : 0
+                    scale: shown ? 1 : 0.94
+                    transformOrigin: Item.Top
+                    Behavior on opacity { NumberAnimation { duration: 110 } }
+                    Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                    LGlass {
+                        anchors.fill: parent
+                        backdrop: glassBackdrop.item
+                        shaderUrl: root.glassShaderUrl
+                        liquid: root.liquidActive
+                        dark: root.darkMode
+                        bx: ramTip.x; by: ramTip.y
+                        cornerR: height / 2
+                        tint: root.glassOpacity
+                        thickness: 22
+                        strength: 0.7 * root.glassLiquid
+                        rim: root.glassRim
+                        grain: root.glassGrain
+                        blur: root.glassBlur
+                        debug: root.glassDebug
+                        onShaderError: root.glassState = "failed"
+                    }
+                    Text {
+                        id: ramTipText
+                        anchors.centerIn: parent
+                        text: root.ramAvailGiB.toFixed(1) + " GB available of " + root.ramTotalGiB.toFixed(1) + " GB"
+                        color: pal.fg
+                        font.family: pal.fam; font.pixelSize: 12; font.features: { "tnum": 1 }
+                    }
                 }
 
                 // Hardware-key feedback (volume / brightness): a Liquid Glass capsule at the top right, a little below the
@@ -3847,9 +3891,9 @@ Scope {
                                 id: stat
                                 required property string modelData
                                 readonly property string label: ({ cpu: "CPU", ram: "RAM", net: "↓", disk: "SSD" })[modelData]
-                                readonly property int minW: ({ cpu: 28, ram: 32, net: 70, disk: 50 })[modelData]
+                                readonly property int minW: ({ cpu: 28, ram: 28, net: 70, disk: 50 })[modelData]
                                 readonly property string value: modelData === "cpu" ? root.cpuPct + "%"
-                                    : modelData === "ram" ? root.ramUsedGiB.toFixed(1) + "G"
+                                    : modelData === "ram" ? root.ramPct + "%"
                                     : modelData === "net" ? root.fmtRate(root.netDown) + "  ↑ " + root.fmtRate(root.netUp)
                                     : root.diskFreeGiB.toFixed(0) + "G free"
                                 visible: root.barWidgetEnabled(modelData)
@@ -3881,6 +3925,10 @@ Scope {
                                     id: statMouse
                                     anchors.fill: parent
                                     hoverEnabled: true
+                                    onContainsMouseChanged: if (stat.modelData === "ram") {
+                                        ui.ramTipX = stat.mapToItem(ui, stat.width / 2, 0).x;
+                                        ui.ramTip = containsMouse;
+                                    }
                                     onClicked: root.sh(root.terminal + " -e htop")
                                 }
                             }
