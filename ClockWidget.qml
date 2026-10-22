@@ -67,7 +67,7 @@ Item {
 
     // Update often enough that the second ticks glide smoothly.
     Timer {
-        interval: 33
+        interval: 1000
         repeat: true
         running: !w.preview
         onTriggered: w.now = new Date()

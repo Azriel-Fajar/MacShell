@@ -884,7 +884,7 @@ Scope {
         signal moved(real v)
         height: 28
         readonly property real trackX: 28
-        readonly property real trackW: Math.max(1, s.width - 28 - 26)
+        readonly property real trackW: Math.max(1, s.width - 28 - (s.rightKind !== "" ? 26 : 2))
         Glyph {
             x: 4; anchors.verticalCenter: parent.verticalCenter
             width: 16; height: 16
@@ -904,6 +904,7 @@ Scope {
             color: s.t.fg
         }
         Glyph {
+            visible: s.rightKind !== ""
             x: s.width - 20; anchors.verticalCenter: parent.verticalCenter
             width: 16; height: 16
             kind: s.rightKind; level: s.rightLevel
@@ -2256,8 +2257,17 @@ Scope {
         else { var expr=s.replace(/^=\s*/,""); var v=calcValue(expr); if(v!==null && (s.charAt(0)==="=" || /[+*/%xX×÷()]/.test(s))) out.unshift({title:String(Number(v.toPrecision(10))),sub:"Calculator · Return to copy",glyph:"search",run:function(){Quickshell.execDetached(["wl-copy",String(v)]);}}); }
         var wins=windowItems(q); for(var j=0;j<wins.length&&out.length<6;j++)out.push(wins[j]);
         var acts=actionItems(q); for(var k=0;k<acts.length&&out.length<6;k++)if(acts[k].title.toLowerCase().indexOf(s)===0)out.push(acts[k]);
-        if(s.length>0 && out.length<7) out.push({title:"Search the web for “"+q.trim()+"”",sub:"Web Search · Return to open",glyph:"search",run:function(){Quickshell.execDetached(["xdg-open","https://search.brave.com/search?q="+encodeURIComponent(q.trim())]);}});
+        if(s.length>0 && out.length<7) out.push({title:"Search the web for “"+q.trim()+"”",sub:"Web Search · Return to open",glyph:"search",run:function(){root.webSearch(q);}});
         return out.slice(0,8);
+    }
+    // a typed address ("youtube.com", "https://…", "localhost:3000") opens directly; anything else is a Google search
+    function webSearch(q) {
+        var s = String(q).trim();
+        var url = /^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s
+                : /^localhost(:\d+)?(\/\S*)?$/i.test(s) ? "http://" + s
+                : /^[\w-]+(\.[\w-]+)*\.[a-z]{2,}(:\d+)?(\/\S*)?$/i.test(s) ? "https://" + s
+                : "https://www.google.com/search?q=" + encodeURIComponent(s);
+        Quickshell.execDetached(["xdg-open", url]);
     }
 
     function menuModelFor(name) {
@@ -3240,6 +3250,7 @@ Scope {
                     if (spMode === "apps") {
                         var r = root.searchApps(spQuery);
                         if (r.length > 0) { pop = ""; root.launchApp(r[0]); }
+                        else if (spQuery.trim() !== "") { pop = ""; root.webSearch(spQuery); }
                     } else if (spMode === "emoji") {
                         var em = spResults[Math.min(spSel, spResults.length - 1)];
                         if (em) { pop = ""; root.emojiPick(em); }
@@ -5192,13 +5203,13 @@ Scope {
                             t: pal; gx: ccg
                             CCBtn {
                                 t: pal; gx: ccg
-                                x: 12; anchors.verticalCenter: parent.verticalCenter
+                                x: 13; anchors.verticalCenter: parent.verticalCenter
                                 kind: "wifi"; level: root.wifiOn ? (root.wifiLevel || 3) : 3
                                 on: root.wifiOn
                                 onClicked: root.toggleWifi()
                             }
                             MouseArea {
-                                x: 56; width: parent.width - 56; height: parent.height
+                                x: 57; width: parent.width - 57; height: parent.height
                                 onClicked: ui.openPop("wifi", ui.width)
                             }
                             Glyph {
@@ -5207,8 +5218,8 @@ Scope {
                                 kind: "chevR"; color: pal.fg2
                             }
                             Column {
-                                x: 62; anchors.verticalCenter: parent.verticalCenter
-                                width: parent.width - 62 - 24
+                                x: 63; anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width - 63 - 24
                                 spacing: 1
                                 Text { text: "Wi-Fi"; color: pal.fg; font.family: pal.fam; font.pixelSize: 13; font.weight: Font.DemiBold }
                                 Text {
@@ -5247,12 +5258,12 @@ Scope {
                             t: pal; gx: ccg
                             CCBtn {
                                 t: pal; gx: ccg
-                                x: 12; anchors.verticalCenter: parent.verticalCenter
+                                x: 13; anchors.verticalCenter: parent.verticalCenter
                                 kind: "moon"; on: root.dnd
                                 onClicked: root.toggleDnd()
                             }
                             Column {
-                                x: 62; anchors.verticalCenter: parent.verticalCenter
+                                x: 63; anchors.verticalCenter: parent.verticalCenter
                                 spacing: 1
                                 Text { text: "Focus"; color: pal.fg; font.family: pal.fam; font.pixelSize: 13; font.weight: Font.DemiBold }
                                 Text { text: root.dnd ? "Do Not Disturb" : "Off"; color: pal.fg2; font.family: pal.fam; font.pixelSize: 12 }
@@ -5265,13 +5276,13 @@ Scope {
                             t: pal; gx: ccg
                             CCBtn {
                                 t: pal; gx: ccg
-                                x: 12; anchors.verticalCenter: parent.verticalCenter
+                                x: 13; anchors.verticalCenter: parent.verticalCenter
                                 kind: root.recording ? "stoprec" : "record"; on: root.recording; onTint: "#FF453A"
                                 onClicked: root.toggleRecording()
                             }
                             Column {
-                                x: 62; anchors.verticalCenter: parent.verticalCenter
-                                width: parent.width - 62 - 10
+                                x: 63; anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width - 63 - 14
                                 spacing: 1
                                 Text { width: parent.width; elide: Text.ElideRight; text: root.recording ? "Stop" : "Record"; color: pal.fg; font.family: pal.fam; font.pixelSize: 13; font.weight: Font.DemiBold }
                                 Text { width: parent.width; elide: Text.ElideRight; text: root.recording ? root.recTime() : "Screen"; color: root.recording ? "#FF453A" : pal.fg2; font.family: pal.fam; font.pixelSize: 12 }
@@ -5319,8 +5330,8 @@ Scope {
                             readonly property var pl: root.player
                             Rectangle {
                                 id: art
-                                x: 12; y: 12
-                                width: 52; height: 52; radius: 10
+                                x: 14; y: 14
+                                width: 44; height: 44; radius: 10
                                 color: pal.btnOff
                                 Glyph { visible: artImg.status !== Image.Ready; anchors.centerIn: parent; width: 22; height: 22; kind: "note"; color: pal.fg2 }
                                 // `clip: true` only clips to a plain rectangle, so the cover is masked with a rounded shape instead
@@ -5358,8 +5369,8 @@ Scope {
                                 }
                             }
                             Column {
-                                x: 12; y: 66
-                                width: parent.width - 24
+                                x: 14; y: 66
+                                width: parent.width - 28
                                 spacing: 1
                                 Text {
                                     width: parent.width; elide: Text.ElideRight
@@ -5376,18 +5387,18 @@ Scope {
                             }
                             Row {
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                y: parent.height - 38
-                                spacing: 2
+                                y: parent.height - 12 - 28
+                                spacing: 4
                                 opacity: np.pl ? 1 : 0.4
                                 Repeater {
                                     model: ["prev", "play", "next"]
                                     delegate: Item {
                                         id: pbtn
                                         required property string modelData
-                                        width: 32; height: 30
+                                        width: 32; height: 28
                                         Glyph {
                                             anchors.centerIn: parent
-                                            width: 26; height: 26
+                                            width: 22; height: 22
                                             kind: pbtn.modelData === "play" ? (np.pl && np.pl.isPlaying ? "pause" : "play") : pbtn.modelData
                                             color: pal.fg
                                             scale: pma.pressed ? 0.88 : 1
@@ -5414,13 +5425,13 @@ Scope {
                             t: pal; gx: ccg
                             radius: 26
                             Text {
-                                x: 14; y: 8
+                                x: 16; y: 10
                                 text: "Display"
                                 color: pal.fg; font.family: pal.fam; font.pixelSize: 12; font.weight: Font.DemiBold
                             }
                             CCSlider {
                                 t: pal
-                                x: 12; y: 28
+                                x: 12; y: 29
                                 width: parent.width - 24
                                 value: root.brightness
                                 leftKind: "sun"; leftLevel: 1
@@ -5435,23 +5446,23 @@ Scope {
                             t: pal; gx: ccg
                             radius: 26
                             Text {
-                                x: 14; y: 8
+                                x: 16; y: 10
                                 text: "Sound"
                                 color: pal.fg; font.family: pal.fam; font.pixelSize: 12; font.weight: Font.DemiBold
                             }
                             CCSlider {
                                 t: pal
-                                x: 12; y: 28
+                                x: 12; y: 29
                                 width: parent.width - 24 - 36
                                 value: root.muted ? 0 : root.volume
                                 leftKind: "speaker"; leftLevel: 1
-                                rightKind: "speaker"; rightLevel: 3
+                                rightKind: ""      // the mute button is the right-end icon
                                 onMoved: v => root.setVolume(v)
                             }
                             CCBtn {
                                 t: pal; gx: ccg
                                 d: 28
-                                x: parent.width - 12 - 28; y: 28
+                                x: parent.width - 12 - 28; y: 29
                                 kind: "speaker"; level: root.muted ? 0 : 3
                                 on: root.muted
                                 onClicked: root.toggleMute()
@@ -7484,7 +7495,8 @@ Scope {
                                     height: 90
                                     horizontalAlignment: Text.AlignHCenter
                                     verticalAlignment: Text.AlignVCenter
-                                    text: "No Results"
+                                    text: "No Results — Return to search the web for “" + ui.spQuery.trim() + "”"
+                                    elide: Text.ElideRight
                                     color: spPal.fg2
                                     font.family: spPal.fam; font.pixelSize: 14
                                 }

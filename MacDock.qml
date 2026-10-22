@@ -2633,8 +2633,23 @@ Scope {
         return out;
     }
 
+    // a minimized window (parked on special:minimized) is moved back to the current workspace;
+    // activate() alone only opens the special workspace over it, which breaks drag-and-drop
+    function focusWin(tl) {
+        var hts = Hyprland.toplevels.values;
+        for (var i = 0; i < hts.length; i++) {
+            var ht = hts[i];
+            if (ht.wayland !== tl || !ht.workspace || ht.workspace.name !== "special:minimized") continue;
+            // hyprctl activeworkspace is the regular one even while a special workspace is open
+            Quickshell.execDetached(["sh", "-c", "hyprctl dispatch movetoworkspace \"$(hyprctl activeworkspace -j | jq .id),address:0x"
+                + ht.address + "\""]);
+            return;
+        }
+        tl.activate();
+    }
+
     function activate(item, forceNew) {
-        if (item.kind === "win") { if (item.tl) item.tl.activate(); return; }
+        if (item.kind === "win") { if (item.tl) focusWin(item.tl); return; }
         if (item.special === "trash") {
             // the file manager first (Thunar before the rest); xdg-open only as the last resort
             Quickshell.execDetached(["sh", "-c",
@@ -2646,7 +2661,7 @@ Scope {
         if (wins.length > 0 && !forceNew) {
             var idx = -1;
             for (var i = 0; i < wins.length; i++) if (wins[i].activated) idx = i;
-            wins[(idx + 1) % wins.length].activate();
+            focusWin(wins[(idx + 1) % wins.length]);
             return;
         }
         if (item.entry) {
@@ -2716,7 +2731,7 @@ Scope {
                 (function (w) {
                     var t = w.title && w.title.length > 0 ? w.title : item.name;
                     m.push({ kind: "item", label: (w.activated ? "\u2713  " : "") + t,
-                             run: function () { w.activate(); } });
+                             run: function () { focusWin(w); } });
                 })(wins[i]);
             }
             m.push({ kind: "sep" });
