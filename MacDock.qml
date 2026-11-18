@@ -2904,6 +2904,18 @@ Scope {
 
     // ── smart hide: which monitors have a non-floating window on their active workspace ──
     property var busyMonitors: ({})
+    // tucked per output while a maximized window is focused there (set by hypr scripts/winctl.sh):
+    //   qs -c MacShell ipc call dock hide <output> <true|false>
+    property var wmBusy: ({})
+    IpcHandler {
+        target: "dock"
+        function hide(output: string, on: bool): void {
+            if ((root.wmBusy[output] === true) === on) return;
+            var m = Object.assign({}, root.wmBusy);
+            m[output] = on;
+            root.wmBusy = m;
+        }
+    }
     property var monData: []
     property bool refreshPending: false
 
@@ -3023,6 +3035,7 @@ Scope {
                 readonly property bool menuOpen: menuItem !== null
                 readonly property bool wantsHide: root.hideMode === "always"
                     || (root.hideMode === "smart" && root.busyMonitors[win.modelData.name] === true)
+                    || (root.hideMode !== "never" && root.wmBusy[win.modelData.name] === true)
                 property bool dragging: false
                 property int dragIndex: -1
                 property int dragTarget: -1
