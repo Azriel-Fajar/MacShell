@@ -3143,7 +3143,9 @@ Scope {
             if (t.ws > 0) cmd += "dispatch workspace " + t.ws + " ; ";
             cmd += "dispatch focuswindow " + (t.addr !== "" ? "address:" + t.addr : "class:^(" + t.cls + ")$");
             console.log("[switcher] hyprctl --batch '" + cmd + "'");
-            Quickshell.execDetached(["hyprctl", "--batch", cmd]);
+            // hypr scripts/winctl.sh focus: same switch with the workspace slide turned off (Alt+Tab feels instant)
+            Quickshell.execDetached(["sh", "-c", 'f=$HOME/.config/hypr/scripts/winctl.sh; if [ -n "$1" ] && [ -x "$f" ]; then exec "$f" focus "$1" "$2"; else exec hyprctl --batch "$3"; fi',
+                                     "sh", t.addr, String(t.ws), cmd]);
         }
     }
     function swCommit() {
@@ -3178,6 +3180,18 @@ Scope {
         swFocusTimer.restart();
     }
     function swCancel() { root.swOpen = false; }
+    // Menu bar hidden per output while a maximized window is focused there (set by hypr scripts/winctl.sh):
+    //   qs -c MacShell ipc call bar hide <output> <true|false>
+    property var barHiddenOn: ({})
+    IpcHandler {
+        target: "bar"
+        function hide(output: string, on: bool): void {
+            if ((root.barHiddenOn[output] === true) === on) return;
+            var m = Object.assign({}, root.barHiddenOn);
+            m[output] = on;
+            root.barHiddenOn = m;
+        }
+    }
     IpcHandler {
         target: "switcher"
         function next(): void { root.swNext(1); }
@@ -3197,13 +3211,14 @@ Scope {
             id: win
             property var modelData: perScreen.modelData
             screen: perScreen.modelData
+            readonly property bool wmHidden: root.barHiddenOn[perScreen.modelData.name] === true
 
             anchors { left: true; right: true; top: true }
             implicitHeight: root.barHeight + root.popRoom
             color: "transparent"
 
             exclusionMode: ExclusionMode.Normal
-            exclusiveZone: root.barHeight
+            exclusiveZone: wmHidden ? 0 : root.barHeight
 
             WlrLayershell.namespace: "macbar"
             WlrLayershell.layer: WlrLayer.Top
@@ -3582,7 +3597,7 @@ Scope {
                     id: maskItem
                     x: 0; y: 0
                     width: ui.width
-                    height: (ui.pop !== "" && ui.pop !== "spot") ? ui.height : root.barHeight
+                    height: (ui.pop !== "" && ui.pop !== "spot") ? ui.height : (win.wmHidden ? 0 : root.barHeight)
                 }
 
                 // click-away layer (under the popovers and the bar)
@@ -3696,6 +3711,7 @@ Scope {
                 Rectangle {
                     id: barBg
                     z: 20
+                    visible: !win.wmHidden
                     x: 0; y: 0
                     width: ui.width
                     height: root.barHeight
@@ -5892,8 +5908,7 @@ Scope {
                     visible: opacity > 0
                     scale: (root.swOpen && ui.toastScreen) ? 1 : 0.94
                     transformOrigin: Item.Center
-                    Behavior on opacity { NumberAnimation { duration: 120 } }
-                    Behavior on scale { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
+                    // no fade/zoom: Alt+Tab should feel instant
 
                     LGlass {
                         anchors.fill: parent
@@ -5923,7 +5938,6 @@ Scope {
                         color: root.darkMode ? Qt.rgba(1, 1, 1, 0.20) : Qt.rgba(0, 0, 0, 0.11)
                         border.width: 1
                         border.color: root.darkMode ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.06)
-                        Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                     }
                     Repeater {
                         model: root.swApps
@@ -5961,7 +5975,6 @@ Scope {
                         width: Math.min(implicitWidth, swPanel.width - 20)
                         x: Math.max(10, Math.min(swPanel.width - width - 10, swPanel.pad + root.swIndex * swPanel.cw + swPanel.cw / 2 - width / 2))
                         y: swPanel.padY + swPanel.cellH + 3
-                        Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                     }
                 }
             }
@@ -6328,7 +6341,7 @@ Scope {
         PanelWindow {
             id: barBgWin
             screen: perScreen.modelData
-            visible: root.barBgOpacity > 0.001
+            visible: root.barBgOpacity > 0.001 && root.barHiddenOn[perScreen.modelData.name] !== true
             anchors { left: true; right: true; top: true }
             implicitHeight: root.barHeight
             color: "transparent"
