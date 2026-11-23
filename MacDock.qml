@@ -2791,6 +2791,7 @@ Scope {
         if (extras.length > 0 && list.length > 0) list.push({ kind: "sep" });
         for (var x = 0; x < extras.length; x++) {
             var e2 = lookup(extras[x].appId);
+            seen[extras[x].key] = true;     // already shown as a running icon: no duplicate preview cell without live capture
             list.push({ kind: "app", key: extras[x].key,
                         name: e2 ? e2.name : extras[x].appId,
                         icon: e2 ? e2.icon : extras[x].appId.toLowerCase(),
@@ -2803,7 +2804,7 @@ Scope {
             for (var w = 0; w < tls.length; w++) {
                 var tl = tls[w];
                 if (!tl.appId || tl.title === "macshell Settings") continue;
-                // live capture off: a preview cell is only an app icon, so a pinned app (its icon is already in the Dock) gets none; unpinned apps keep theirs
+                // live capture off: a preview cell is only an app icon, so any app whose icon is already in the Dock (pinned or running) gets none
                 if (!windowCapture && seen[keyOf(tl.appId)]) continue;
                 var e3 = lookup(tl.appId);
                 var wid = winIdFor(tl);
@@ -3019,7 +3020,7 @@ Scope {
 
             mask: Region { item: maskItem }
             // the pill's shape for the compositor (ext-background-effect): hyprglass draws its glass there
-            BackgroundEffect.blurRegion: Region { item: dock }
+            BackgroundEffect.blurRegion: Region { item: dock; radius: root.cornerRadius }
 
             Item {
                 id: ui

@@ -559,6 +559,14 @@ Scope {
         }
     }
 
+    // One rounded box of the compositor glass region (BackgroundEffect.blurRegion); an empty box adds nothing
+    component BoxRegion: Region {
+        property rect b
+        property real r: 0
+        x: b.x; y: b.y; width: b.width; height: b.height
+        radius: Math.min(r, b.height / 2, b.width / 2)
+    }
+
     // Liquid Glass slab (liquidglass.frag) or a flat translucent fallback
     component LGlass: Item {
         id: g
@@ -3225,8 +3233,35 @@ Scope {
             WlrLayershell.keyboardFocus: (ui.pop === "wifi" && ui.wifiPrompt !== "") ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
             mask: Region { item: maskItem; Region { item: toastMask } }
-            // where hyprglass may draw (shapes come from what is drawn): the popover area, not the bar strip
-            BackgroundEffect.blurRegion: Region { x: 0; y: root.barHeight; width: win.width; height: root.popRoom }
+            // Where hyprglass draws (hyprglass layers.macbar: mask_mode "region"): the active workspace pill and
+            // each open popover / Control Center tile, as their own rounded shapes. The bar's text is left out,
+            // so its glyphs never get glass (and a rim highlight) of their own.
+            BackgroundEffect.blurRegion: Region {
+                BoxRegion { b: { wsRow.pill; wsRow.x; wsRow.y; wsRow.width; wsRow.scale; return ui.boxOf(wsRow.pill); } r: 6 * wsRow.scale }
+                BoxRegion { b: { menuPop.x; menuPop.y; menuPop.scale; return ui.boxOf(menuPop); }    r: 14 * menuPop.scale }
+                BoxRegion { b: { trayPop.x; trayPop.y; trayPop.scale; return ui.boxOf(trayPop); }    r: 14 * trayPop.scale }
+                BoxRegion { b: { cal.x; cal.y; cal.scale; return ui.boxOf(cal); }                    r: 24 * cal.scale }
+                BoxRegion { b: { wifiPop.x; wifiPop.y; wifiPop.scale; return ui.boxOf(wifiPop); }    r: 22 * wifiPop.scale }
+                BoxRegion { b: { notifPop.x; notifPop.y; notifPop.scale; return ui.boxOf(notifPop); } r: 26 * notifPop.scale }
+                BoxRegion { b: { toastArea.x; toastArea.y; toastArea.scale; return ui.boxOf(toastArea); } r: 24 * toastArea.scale }
+                BoxRegion { b: { volPop.x; volPop.y; volPop.scale; return ui.boxOf(volPop); }        r: 26 * volPop.scale }
+                BoxRegion { b: { kbPop.x; kbPop.y; kbPop.scale; return ui.boxOf(kbPop); }           r: 22 * kbPop.scale }
+                BoxRegion { b: { levelOsd.x; levelOsd.y; levelOsd.scale; return ui.boxOf(levelOsd); } r: 1000 }
+                BoxRegion { b: { diskTip.x; diskTip.y; diskTip.scale; return ui.boxOf(diskTip); }    r: 1000 }
+                BoxRegion { b: { cc.x; cc.y; cc.scale; ccCol.y; ccPriv.y; return ui.boxOf(ccPriv); } r: 26 * cc.scale }
+                BoxRegion { b: { cc.x; cc.y; cc.scale; ccGrid.y; return ui.ccTileBox(0); }  r: 34 * cc.scale }
+                BoxRegion { b: { cc.x; cc.y; cc.scale; ccGrid.y; return ui.ccTileBox(1); }  r: 34 * cc.scale }
+                BoxRegion { b: { cc.x; cc.y; cc.scale; ccGrid.y; return ui.ccTileBox(2); }  r: 34 * cc.scale }
+                BoxRegion { b: { cc.x; cc.y; cc.scale; ccGrid.y; return ui.ccTileBox(3); }  r: 34 * cc.scale }
+                BoxRegion { b: { cc.x; cc.y; cc.scale; ccGrid.y; return ui.ccTileBox(4); }  r: 34 * cc.scale }
+                BoxRegion { b: { cc.x; cc.y; cc.scale; ccGrid.y; return ui.ccTileBox(5); }  r: 34 * cc.scale }
+                BoxRegion { b: { cc.x; cc.y; cc.scale; ccGrid.y; return ui.ccTileBox(6); }  r: 34 * cc.scale }
+                BoxRegion { b: { cc.x; cc.y; cc.scale; ccGrid.y; return ui.ccTileBox(7); }  r: 34 * cc.scale }
+                BoxRegion { b: { cc.x; cc.y; cc.scale; ccGrid.y; return ui.ccTileBox(8); }  r: 34 * cc.scale }
+                BoxRegion { b: { cc.x; cc.y; cc.scale; ccGrid.y; return ui.ccTileBox(9); }  r: 34 * cc.scale }
+                BoxRegion { b: { cc.x; cc.y; cc.scale; ccGrid.y; return ui.ccTileBox(10); } r: 34 * cc.scale }
+                BoxRegion { b: { cc.x; cc.y; cc.scale; ccGrid.y; return ui.ccTileBox(11); } r: 34 * cc.scale }
+            }
 
             Item {
                 id: ui
@@ -3368,6 +3403,24 @@ Scope {
                 Connections {
                     target: root
                     function onActiveWinChanged() { if (ui.isMenu) ui.menuModel = root.menuModelFor(ui.pop); }
+                }
+                // Window-space box of an item as drawn (its scale included); empty while it's hidden
+                function boxOf(it) {
+                    if (!it || !it.visible || it.opacity <= 0.01 || it.width <= 0 || it.height <= 0) return Qt.rect(0, 0, 0, 0);
+                    var a = it.mapToItem(ui, 0, 0), b = it.mapToItem(ui, it.width, it.height);
+                    return Qt.rect(Math.round(Math.min(a.x, b.x)), Math.round(Math.min(a.y, b.y)),
+                                   Math.round(Math.abs(b.x - a.x)), Math.round(Math.abs(b.y - a.y)));
+                }
+                // Box of Control Center tile i (ccPlan order), laid out like ccGrid's delegates
+                function ccTileBox(i) {
+                    var items = root.ccPlan.items;
+                    if (!cc.visible || cc.opacity <= 0.01 || i >= items.length) return Qt.rect(0, 0, 0, 0);
+                    var t = items[i];
+                    var lx = t.col * (ccGrid.cw + 10), ly = t.row * (ccGrid.chh + 10);
+                    var w = t.w * ccGrid.cw + (t.w - 1) * 10, h = t.h * ccGrid.chh + (t.h - 1) * 10;
+                    var a = ccGrid.mapToItem(ui, lx, ly), b = ccGrid.mapToItem(ui, lx + w, ly + h);
+                    return Qt.rect(Math.round(Math.min(a.x, b.x)), Math.round(Math.min(a.y, b.y)),
+                                   Math.round(Math.abs(b.x - a.x)), Math.round(Math.abs(b.y - a.y)));
                 }
                 // bounding box of all glass that is on screen right now (popovers, notification popups) + a refraction margin
                 readonly property rect glassRect: {
@@ -3811,6 +3864,7 @@ Scope {
                         spacing: 0
                         readonly property var mon: Hyprland.monitorFor(perScreen.modelData)
                         readonly property int activeId: mon && mon.activeWorkspace ? mon.activeWorkspace.id : (Hyprland.focusedWorkspace ? Hyprland.focusedWorkspace.id : -1)
+                        property Item pill: null          // the active workspace's highlight, for the glass region
                         Repeater {
                             model: root.wsIds
                             delegate: Item {
@@ -3819,7 +3873,10 @@ Scope {
                                 readonly property bool cur: wsRow.activeId === modelData
                                 readonly property bool busy: root.wsOccupied(modelData)
                                 width: 22; height: 28
+                                onCurChanged: if (cur) wsRow.pill = wsPill
+                                Component.onCompleted: if (cur) wsRow.pill = wsPill
                                 Rectangle {
+                                    id: wsPill
                                     anchors.centerIn: parent
                                     width: parent.width - 2
                                     height: parent.height - 6
