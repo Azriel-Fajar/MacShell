@@ -2641,8 +2641,9 @@ Scope {
             var ht = hts[i];
             if (ht.wayland !== tl || !ht.workspace || ht.workspace.name !== "special:minimized") continue;
             // hyprctl activeworkspace is the regular one even while a special workspace is open
-            Quickshell.execDetached(["sh", "-c", "hyprctl dispatch movetoworkspace \"$(hyprctl activeworkspace -j | jq .id),address:0x"
-                + ht.address + "\""]);
+            // Hyprland 0.55+ (Lua): hl.dsp.window.move follows the window to the workspace, like movetoworkspace
+            Quickshell.execDetached(["sh", "-c", "hyprctl dispatch \"hl.dsp.window.move({ workspace = '$(hyprctl activeworkspace -j | jq .id)', window = 'address:0x"
+                + ht.address + "' })\""]);
             return;
         }
         tl.activate();

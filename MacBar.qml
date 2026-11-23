@@ -259,7 +259,7 @@ Scope {
     // Log out of Hyprland. 0.55+ (Lua) takes a Lua expression; UWSM sessions are stopped through uwsm so the session ends cleanly.
     function logOut() {
         sh('if command -v uwsm >/dev/null 2>&1 && uwsm check is-active >/dev/null 2>&1; then uwsm stop; '
-           + 'else hyprctl dispatch exit; fi');
+           + 'else hyprctl dispatch "hl.dsp.exit()" || hyprctl dispatch exit; fi');
     }
 
     // ═════════════ PALETTE ═════════════
@@ -1814,7 +1814,7 @@ Scope {
     function mi(label, shortcut, run) { return { kind: "item", label: label, shortcut: shortcut || "", run: run }; }
     function mc(label, run) { return { kind: "item", label: label, shortcut: "", run: run, confirm: true }; }
     function msep() { return { kind: "sep" }; }
-    // Patched for a hyprland.conf session: `hyprctl dispatch` takes classic dispatcher strings ("killactive", ...).
+    // Hyprland 0.55+ is configured and driven in Lua: `hyprctl dispatch` takes a Lua expression (the old "killactive" style strings fail).
     function hlx(expr) { Quickshell.execDetached(["hyprctl", "dispatch", expr]); }
     function disp(expr) { return function () { root.hlx(expr); }; }
     // Menu shortcuts are sent to the focused window with Hyprland's sendshortcut (no extra tool needed).
@@ -1829,8 +1829,8 @@ Scope {
                 for (i = mods.length - 1; i >= 0; i--) a.push("-m", mods[i]);
                 Quickshell.execDetached(a);
             } else {
-                var m = mods.map(function (x) { return x.toUpperCase(); }).join(" ");
-                root.hlx("sendshortcut " + m + ", " + k + ", activewindow");
+                var m = mods.map(function (x) { return x.toUpperCase(); }).join(" + ");
+                root.hlx('hl.dsp.send_shortcut({ mods = "' + m + '", key = "' + k + '" })');
             }
         };
     }
@@ -2358,8 +2358,8 @@ Scope {
                         m.push(mi("Preferences\u2026", "Ctrl+,", keys(["ctrl"], "comma")));
                     }
                     m.push(msep());
-                    m.push(mi("Hide " + n, "", disp('movetoworkspacesilent special:hidden')));
-                    m.push(mi("Show Hidden Windows", "", disp('togglespecialworkspace hidden')));
+                    m.push(mi("Hide " + n, "", disp('hl.dsp.window.move({ workspace = "special:hidden", follow = false })')));
+                    m.push(mi("Show Hidden Windows", "", disp('hl.dsp.workspace.toggle_special("hidden")')));
                     m.push(msep());
                     m.push(mi("Quit " + n, "Ctrl+Q", function () { root.quitActive(); }));
                     m.push(mc("Force Quit " + n, function () { root.forceQuitActive(aw); }));
@@ -2387,7 +2387,7 @@ Scope {
                     m.push(msep());
                     if (browser || files || editor) m.push(mi("Close Tab", "Ctrl+W", keys(["ctrl"], "w")));
                     if (term) m.push(mi("Close Tab", "Ctrl+Shift+W", keys(["ctrl", "shift"], "w")));
-                    m.push(mi("Close Window", "", disp('killactive')));
+                    m.push(mi("Close Window", "", disp('hl.dsp.window.close()')));
                 }
                 m.push(msep());
                 if (aw) m.push(mi("Screenshot Window", "", function () { root.shotWindow(aw); }));
@@ -2416,12 +2416,12 @@ Scope {
                 m.push(mi("Emoji & Symbols", "", function () { root.spotOpen("emoji"); }));
             } else if (name === "view") {
                 if (has) {
-                    m.push(mi(fsMode === 2 ? "Exit Full Screen" : "Enter Full Screen", "", disp('fullscreen 0')));
+                    m.push(mi(fsMode === 2 ? "Exit Full Screen" : "Enter Full Screen", "", disp('hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" })')));
                     m.push(msep());
-                    m.push(mchk("Floating", "", floating, disp('togglefloating')));
-                    m.push(dis(mchk("Pin to All Workspaces", "", aw && aw.pinned === true, disp('pin')), !floating));
-                    m.push(dis(mi("Center Window", "", disp('centerwindow')), !floating));
-                    m.push(dis(mi("Toggle Split Direction", "", disp('layoutmsg togglesplit')), floating));
+                    m.push(mchk("Floating", "", floating, disp('hl.dsp.window.float({ action = "toggle" })')));
+                    m.push(dis(mchk("Pin to All Workspaces", "", aw && aw.pinned === true, disp('hl.dsp.window.pin({ action = "toggle" })')), !floating));
+                    m.push(dis(mi("Center Window", "", disp('hl.dsp.window.center()')), !floating));
+                    m.push(dis(mi("Toggle Split Direction", "", disp('hl.dsp.layout("togglesplit")')), floating));
                     if (!term) {
                         m.push(msep());
                         m.push(mi("Actual Size", "Ctrl+0", keys(["ctrl"], "0")));
@@ -2441,21 +2441,21 @@ Scope {
                 m.push(mchk("Dark Mode", "", root.darkMode, function () { root.darkMode = !root.darkMode; }));
             } else if (name === "window") {
                 if (has) {
-                    m.push(mi("Minimize", "", disp('movetoworkspacesilent special:minimized')));
-                    m.push(mchk("Zoom", "", fsMode === 1, disp('fullscreen 1')));
-                    m.push(mi(floating ? "Tile Window" : "Float Window", "", disp('togglefloating')));
+                    m.push(mi("Minimize", "", disp('hl.dsp.window.move({ workspace = "special:minimized", follow = false })')));
+                    m.push(mchk("Zoom", "", fsMode === 1, disp('hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" })')));
+                    m.push(mi(floating ? "Tile Window" : "Float Window", "", disp('hl.dsp.window.float({ action = "toggle" })')));
                     m.push(msep());
-                    m.push(mi("Move Window Left", "", disp('movewindow l')));
-                    m.push(mi("Move Window Right", "", disp('movewindow r')));
-                    m.push(mi("Make Wider", "", disp('resizeactive 100 0')));
-                    m.push(mi("Make Narrower", "", disp('resizeactive -100 0')));
-                    if (Quickshell.screens.length > 1) m.push(mi("Move to Next Monitor", "", disp('movewindow mon:+1')));
-                    m.push(mi("Move to Next Workspace", "", disp('movetoworkspace +1')));
-                    m.push(mi("Move to Previous Workspace", "", disp('movetoworkspace -1')));
+                    m.push(mi("Move Window Left", "", disp('hl.dsp.window.move({ direction = "left" })')));
+                    m.push(mi("Move Window Right", "", disp('hl.dsp.window.move({ direction = "right" })')));
+                    m.push(mi("Make Wider", "", disp('hl.dsp.window.resize({ x = 100, y = 0, relative = true })')));
+                    m.push(mi("Make Narrower", "", disp('hl.dsp.window.resize({ x = -100, y = 0, relative = true })')));
+                    if (Quickshell.screens.length > 1) m.push(mi("Move to Next Monitor", "", disp('hl.dsp.window.move({ monitor = "+1" })')));
+                    m.push(mi("Move to Next Workspace", "", disp('hl.dsp.window.move({ workspace = "+1" })')));
+                    m.push(mi("Move to Previous Workspace", "", disp('hl.dsp.window.move({ workspace = "-1" })')));
                     m.push(msep());
                 }
-                m.push(mi("Show Hidden Windows", "", disp('togglespecialworkspace hidden')));
-                m.push(mi("Show Minimized Windows", "", disp('togglespecialworkspace minimized')));
+                m.push(mi("Show Hidden Windows", "", disp('hl.dsp.workspace.toggle_special("hidden")')));
+                m.push(mi("Show Minimized Windows", "", disp('hl.dsp.workspace.toggle_special("minimized")')));
                 var tls = ToplevelManager.toplevels.values;
                 if (tls.length > 0) m.push(msep());
                 for (i = 0; i < tls.length && i < 8; i++) {
@@ -3052,8 +3052,8 @@ Scope {
     }
 
     // ═════════════ WORKSPACES (centre of the bar) ═════════════
-    function hlWorkspace(sel) {      // classic dispatcher (hyprland.conf session)
-        Quickshell.execDetached(["hyprctl", "dispatch", "workspace " + sel]);
+    function hlWorkspace(sel) {      // Hyprland 0.55+ (Lua) workspace switch
+        Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.focus({ workspace = \"" + sel + "\" })"]);
     }
     property int wsMin: 4                    // always show at least workspaces 1..wsMin (set 0 to show only existing ones)
     readonly property var wsIds: {
@@ -3138,14 +3138,14 @@ Scope {
             var t = root.swPending;
             root.swPending = null;
             if (!t) return;
-            // Patched for a hyprland.conf session: classic dispatchers through hyprctl --batch.
-            var cmd = "";
-            if (t.ws > 0) cmd += "dispatch workspace " + t.ws + " ; ";
-            cmd += "dispatch focuswindow " + (t.addr !== "" ? "address:" + t.addr : "class:^(" + t.cls + ")$");
-            console.log("[switcher] hyprctl --batch '" + cmd + "'");
+            // Hyprland 0.55+ is Lua: `hyprctl dispatch` takes a Lua expression, the old "focuswindow ..." strings fail.
+            var lua = "";
+            if (t.ws > 0) lua += "hl.dispatch(hl.dsp.focus({ workspace = \"" + t.ws + "\" })); ";
+            lua += "hl.dispatch(hl.dsp.focus({ window = \"" + (t.addr !== "" ? "address:" + t.addr : "class:^(" + t.cls + ")$") + "\" }))";
+            console.log("[switcher] hyprctl eval '" + lua + "'");
             // hypr scripts/winctl.sh focus: same switch with the workspace slide turned off (Alt+Tab feels instant)
-            Quickshell.execDetached(["sh", "-c", 'f=$HOME/.config/hypr/scripts/winctl.sh; if [ -n "$1" ] && [ -x "$f" ]; then exec "$f" focus "$1" "$2"; else exec hyprctl --batch "$3"; fi',
-                                     "sh", t.addr, String(t.ws), cmd]);
+            Quickshell.execDetached(["sh", "-c", 'f=$HOME/.config/hypr/scripts/winctl.sh; if [ -n "$1" ] && [ -x "$f" ]; then exec "$f" focus "$1" "$2"; else exec hyprctl eval "$3"; fi',
+                                     "sh", t.addr, String(t.ws), lua]);
         }
     }
     function swCommit() {
