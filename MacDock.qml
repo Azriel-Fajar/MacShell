@@ -2635,11 +2635,15 @@ Scope {
 
     // a minimized window (parked on special:minimized) is moved back to the current workspace;
     // activate() alone only opens the special workspace over it, which breaks drag-and-drop
+    // A window on another workspace is pulled to the current one (instead of switching to its workspace).
     function focusWin(tl) {
         var hts = Hyprland.toplevels.values;
+        var cur = Hyprland.focusedWorkspace ? Hyprland.focusedWorkspace.id : 0;
         for (var i = 0; i < hts.length; i++) {
             var ht = hts[i];
-            if (ht.wayland !== tl || !ht.workspace || ht.workspace.name !== "special:minimized") continue;
+            if (ht.wayland !== tl || !ht.workspace) continue;
+            if (ht.workspace.name !== "special:minimized"
+                && (ht.workspace.id === cur || String(tl.appId).toLowerCase() !== "thunar")) break;   // only Thunar is pulled here
             // hyprctl activeworkspace is the regular one even while a special workspace is open
             // Hyprland 0.55+ (Lua): hl.dsp.window.move follows the window to the workspace, like movetoworkspace
             Quickshell.execDetached(["sh", "-c", "hyprctl dispatch \"hl.dsp.window.move({ workspace = '$(hyprctl activeworkspace -j | jq .id)', window = 'address:0x"

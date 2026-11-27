@@ -3090,8 +3090,10 @@ Scope {
     // (use the same `qs ...` prefix you use for the Spotlight bind). Hold ALT, tap TAB to cycle, release ALT to switch.
     // Layer namespace: "macswitch" (only needed for a blur layerrule if you are NOT using the Liquid Glass style).
     property real switcherBlur: 15           // blur of the switcher glass (smooth Gaussian; less than Spotlight / notifications)
-    property bool swOpen: false
-    property var swApps: []                  // open apps, most recently used first: { appId, name, icon, win, count }
+    property bool swOpen: false              // switcher session active (selection runs even while the panel is hidden)
+    property bool swShown: false             // panel visible: only after swShowTimer, so a quick Alt+Tab never draws it
+    Timer { id: swShowTimer; interval: 100; onTriggered: if (root.swOpen) root.swShown = true }
+    property var swApps: []                // open windows, most recently used first: { appId, name, icon, win, count }
     property int swIndex: 0
     property var swMru: []                   // recently focused toplevels, newest first
     function swTrack() {
@@ -3125,7 +3127,10 @@ Scope {
         }
         return apps;
     }
-    function swNext(dir) {
+    property double swReleaseTs: 0           // wall-clock ms of the last ALT release; Hyprland stamps each call, since the
+                                             // TAB and ALT-release qs processes can arrive out of order (slow on battery)
+    function swNext(dir, ts) {
+        console.log("[switcher] next open=" + root.swOpen + " ts=" + ts + " rel=" + root.swReleaseTs);
         if (!root.swOpen) {
             var apps = root.swBuild();
             if (apps.length === 0) return;
@@ -3156,8 +3161,9 @@ Scope {
                                      "sh", t.addr, String(t.ws), lua]);
         }
     }
-    function swCommit() {
-        if (!root.swOpen) return;
+    function swCommit(ts) {
+        console.log("[switcher] commit open=" + root.swOpen + " ts=" + ts);
+        if (!root.swOpen) { if (ts > root.swReleaseTs) root.swReleaseTs = ts; return; }
         var a = root.swApps[root.swIndex];
         root.swOpen = false;
         if (!a || !a.win) return;
@@ -3183,11 +3189,16 @@ Scope {
             else if (hit.lastIpcObject && hit.lastIpcObject.workspace && hit.lastIpcObject.workspace.id > 0) ws = hit.lastIpcObject.workspace.id;
         }
         console.log("[switcher] app=" + a.appId + " matched=" + (hit ? "yes" : "no") + " addr=" + addr + " ws=" + ws);
+            swShowTimer.restart();
+        } else if (!root.swShown) {
+            root.swShown = true;             // second TAB: the user is browsing, show it now
+            swShowTimer.stop();
         if (!hit && !a.appId) { try { a.win.activate(); } catch (e2) {} return; }
         root.swPending = { addr: addr, ws: ws, cls: (a.appId || "").replace(/[\\"']/g, "") };
         swFocusTimer.restart();
+        if (ts > 0 && root.swReleaseTs > ts) root.swCommit(0);   // ALT was already released after this TAB
     }
-    function swCancel() { root.swOpen = false; }
+    function swCancel() { console.log("[switcher] CANCEL open=" + root.swOpen + " shown=" + root.swShown); swShowTimer.stop(); root.swShown = false; root.swOpen = false; }
     // Menu bar hidden per output while a maximized window is focused there (set by hypr scripts/winctl.sh):
     //   qs -c MacShell ipc call bar hide <output> <true|false>
     property var barHiddenOn: ({})
@@ -3202,15 +3213,19 @@ Scope {
     }
     IpcHandler {
         target: "switcher"
-        function next(): void { root.swNext(1); }
-        function prev(): void { root.swNext(-1); }
-        function commit(): void { root.swCommit(); }
+        function next(ts: string): void { root.swNext(1, Number(ts)); }
+        function prev(ts: string): void { root.swNext(-1, Number(ts)); }
+        function commit(ts: string): void { root.swCommit(Number(ts)); }
         function cancel(): void { root.swCancel(); }
     }
 
     Variants {
         model: (root.settingsReady && root.barEnabled) ? Quickshell.screens : []
+        var wasShown = root.swShown;
+        swShowTimer.stop();
+        root.swShown = false;
 
+        swFocusTimer.interval = wasShown ? 60 : 1;   // exclusive keyboard layer only existed if the panel was shown
         Scope {
             id: perScreen
             required property var modelData
@@ -5913,7 +5928,7 @@ Scope {
         PanelWindow {
             id: swWin
             screen: perScreen.modelData
-            visible: (root.swOpen && ui.toastScreen) || swPanel.opacity > 0
+            visible: (root.swShown && ui.toastScreen) || swPanel.opacity > 0
             onVisibleChanged: root.popCount += (visible ? 1 : -1)     // keeps the window-geometry poller running while it is open
             anchors { left: true; right: true; top: true; bottom: true }
             color: "transparent"
@@ -5921,7 +5936,7 @@ Scope {
 
             WlrLayershell.namespace: "macswitch"
             WlrLayershell.layer: WlrLayer.Overlay
-            WlrLayershell.keyboardFocus: (root.swOpen && ui.toastScreen) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+            WlrLayershell.keyboardFocus: (root.swShown && ui.toastScreen) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
             Item {
                 id: swRoot
@@ -5930,13 +5945,13 @@ Scope {
 
                 // releasing ALT switches to the selected app; TAB / SHIFT+TAB / arrows cycle; ESC cancels
                 Keys.onPressed: event => {
-                    if (event.key === Qt.Key_Tab || event.key === Qt.Key_Right) { root.swNext(1); event.accepted = true; }
-                    else if (event.key === Qt.Key_Backtab || event.key === Qt.Key_Left) { root.swNext(-1); event.accepted = true; }
+                    if (event.key === Qt.Key_Tab || event.key === Qt.Key_Right) { root.swNext(1, 0); event.accepted = true; }
+                    else if (event.key === Qt.Key_Backtab || event.key === Qt.Key_Left) { root.swNext(-1, 0); event.accepted = true; }
                     else if (event.key === Qt.Key_Escape) { root.swCancel(); event.accepted = true; }
-                    else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) { root.swCommit(); event.accepted = true; }
+                    else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) { root.swCommit(Date.now()); event.accepted = true; }
                 }
                 Keys.onReleased: event => {
-                    if (event.key === Qt.Key_Alt && !event.isAutoRepeat) { root.swCommit(); event.accepted = true; }
+                    if (event.key === Qt.Key_Alt && !event.isAutoRepeat) { root.swCommit(Date.now()); event.accepted = true; }
                 }
 
                 Loader {
@@ -5961,9 +5976,9 @@ Scope {
                     height: padY + cellH + 25
                     x: Math.round((swRoot.width - width) / 2)
                     y: Math.round(swRoot.height * 0.42 - height / 2)
-                    opacity: (root.swOpen && ui.toastScreen) ? 1 : 0
+                    opacity: (root.swShown && ui.toastScreen) ? 1 : 0
                     visible: opacity > 0
-                    scale: (root.swOpen && ui.toastScreen) ? 1 : 0.94
+                    scale: (root.swShown && ui.toastScreen) ? 1 : 0.94
                     transformOrigin: Item.Center
                     // no fade/zoom: Alt+Tab should feel instant
 
@@ -6018,7 +6033,7 @@ Scope {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 onPositionChanged: root.swIndex = swCell.index      // only on real mouse movement, so TAB keeps control
-                                onClicked: { root.swIndex = swCell.index; root.swCommit(); }
+                                onClicked: { root.swIndex = swCell.index; root.swCommit(Date.now()); }
                             }
                         }
                     }
