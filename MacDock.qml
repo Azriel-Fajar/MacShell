@@ -3377,17 +3377,9 @@ Scope {
                         radius: root.cornerRadius
                         color: root.darkMode ? Qt.rgba(0.10, 0.10, 0.11, root.glassOpacity)
                                              : Qt.rgba(1, 1, 1, root.glassOpacity * 0.55)
+                        // hyprglass draws the lens and its rim light; one hairline keeps the edge crisp (same as MacBar's panes)
                         border.width: 1
-                        border.color: root.darkMode ? Qt.rgba(0, 0, 0, 0.45) : Qt.rgba(0, 0, 0, 0.12)
-
-                        Rectangle {
-                            anchors.fill: parent
-                            anchors.margins: 1
-                            radius: parent.radius - 1
-                            color: "transparent"
-                            border.width: 1
-                            border.color: root.darkMode ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(1, 1, 1, 0.45)
-                        }
+                        border.color: root.darkMode ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.5)
                     }
 
                     Row {
@@ -3523,7 +3515,20 @@ Scope {
                                         id: sv
                                         anchors.centerIn: parent
                                         captureSource: root.captureCut ? null : cell.thumbWin
-                                        live: !ui.tucked && !root.captureHold          // only keep capturing while the dock is on screen
+                                        // An icon-sized preview: every live frame copies the WHOLE window, so only the hovered one is live.
+                                        // The others take one frame a second, and only while the dock is on screen.
+                                        live: !ui.tucked && !root.captureHold && ma.containsMouse
+                                        onCaptureSourceChanged: if (captureSource !== null && !live) thumbFirst.restart()
+                                        Timer {
+                                            id: thumbFirst
+                                            interval: 90
+                                            onTriggered: if (sv.captureSource !== null && !sv.live) sv.captureFrame()
+                                        }
+                                        Timer {
+                                            interval: 1000; repeat: true; triggeredOnStart: true
+                                            running: sv.captureSource !== null && !sv.live && !ui.tucked && !root.captureHold
+                                            onTriggered: sv.captureFrame()
+                                        }
                                         readonly property real ar: (implicitWidth > 0 && implicitHeight > 0)
                                                                    ? implicitWidth / implicitHeight : 4 / 3
                                         width: Math.min(th.width, th.height * ar)

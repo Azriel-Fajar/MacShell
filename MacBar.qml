@@ -1772,7 +1772,34 @@ Scope {
 
     // brightness (perceptual curve with ultra-dim floor before display off)
     property real brightness: 0.5
-    function refreshBrightness() { if (!brightProc.running) brightProc.running = true; }
+    // Read straight from sysfs: this runs every 850 ms, so it must not start a process. Same curve as brightness.sh get.
+    property string blDir: ""           // /sys/class/backlight/<device>/
+    property int blMax: 0
+    function refreshBrightness() {
+        if (blMax > 0) blCur.reload();
+        else if (!brightProc.running) brightProc.running = true;
+    }
+    Process {
+        running: true
+        command: ["sh", "-c", "d=$(brightnessctl -m | cut -d, -f1); cat \"/sys/class/backlight/$d/max_brightness\" && echo \"$d\""]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                var l = text.trim().split("\n");
+                if (l.length < 2 || !(parseInt(l[0], 10) > 0)) return;     // no backlight here: brightness.sh stays in charge
+                root.blDir = "/sys/class/backlight/" + l[1] + "/";
+                root.blMax = parseInt(l[0], 10);
+            }
+        }
+    }
+    FileView {
+        id: blCur
+        path: root.blDir !== "" ? root.blDir + "brightness" : ""
+        onLoaded: {
+            var cur = parseInt(text(), 10), mx = root.blMax, mn = Math.max(4, Math.floor(mx / 4000));
+            if (isNaN(cur) || mx <= mn || brightApply.running) return;
+            root.brightness = Number((cur <= mn ? 0 : cur >= mx ? 1 : Math.pow((cur - mn) / (mx - mn), 1 / 2.2)).toFixed(4));
+        }
+    }
     Process {
         id: brightProc
         command: ["sh", "-c", "\"$HOME/.config/hypr/scripts/brightness.sh\" get 2>/dev/null"]
@@ -7520,7 +7547,7 @@ Scope {
                                 }
                                 unloadImage(pend); pend = ""; keep = null;
                                 if (lumHub.adaptiveDebug) console.log("[spotlight] backdrop luminance", (n > 0 ? (sum / n).toFixed(3) : "empty"), "tick", lumHub.probeTicks);
-                                if (n > 0 && (lumHub.probeTicks > 15 || !lumHub.grimOk)) {     // first frames after opening can be stale: trust grim until the backdrop has settled
+                                if (n > 0 && (lumHub.probeTicks > 2 || !lumHub.grimOk)) {     // first frames after opening can be stale: trust grim until the backdrop has settled
                                     var lum = sum / n;
                                     spot.bgLum = lum;
                                 }
@@ -7546,7 +7573,8 @@ Scope {
                         function onPopChanged() {
                             if (ui.pop === "spot") {
                                 lumHub.probeTicks = 0;
-                                if (!spot.adaptive || lumHub.warned) lumHub.markReady();
+                                // a reading taken while hidden (every window change + every 6 s) is good enough: open at once
+                                    if (!spot.adaptive || lumHub.warned || lumHub.grimOk) lumHub.markReady();
                                 else { gateTimer.restart(); lumHub.sampleNow(); }
                             } else { lumHub.readyFor = ""; gateTimer.stop(); }
                         }
@@ -7594,7 +7622,8 @@ Scope {
                     }
                     Connections { target: spotWin; function onVisibleChanged() { if (!spotWin.visible) lumDebounce.restart(); } }
                     Timer {
-                        interval: lumHub.probeTicks < 25 ? 40 : 300; repeat: true; triggeredOnStart: true
+                        // each tick reads back from the GPU: go fast only when there is no reading yet, never during a normal opening
+                                interval: !lumHub.grimOk && lumHub.probeTicks < 25 ? 40 : 300; repeat: true; triggeredOnStart: !lumHub.grimOk
                         running: lumHub.useProbe && spot.adaptive && spotWin.visible
                         onTriggered: {
                             lumHub.probeTicks++;
