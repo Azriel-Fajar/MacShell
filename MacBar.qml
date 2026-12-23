@@ -128,7 +128,12 @@ Scope {
     property bool screenshotNotify: true      // "Screenshot saved" notification
     property int spotRequest: 0
     property string spotWant: "home"          // which Spotlight panel the next request opens: home | clip | emoji | apps
-    property int nightTemp: 4000
+    property int nightTemp: 5000
+    property bool nightSchedule: false        // auto-enable Night Shift 19:00–06:00 (toggle via right-click on Night Light button)
+    property bool ecoVisualOnSaver: true      // pause live wallpaper + Hyprland blur/shadow in Power Saver
+    property bool autoPowerSaver: true        // auto-switch to Power Saver when on battery <= 20%
+    property bool autoSaverTripped: false
+    property int dispRequest: 0               // incremented by IPC `display toggle` (Super+P)
     // Control Center: ids of the enabled controls, in order (edit with Control Center → Edit Controls)
     property var ccControls: ["wifi", "nowplaying", "bluetooth", "airplane", "focus", "record", "nightshift", "keepawake", "display", "sound"]
     property bool ccMigRec: false              // one-time: add the Screen Recording tile to an existing Control Center layout
@@ -148,7 +153,7 @@ Scope {
     readonly property var settingKeys: ["barEnabled", "darkMode", "accent", "fontFamily", "barHeight", "glassOpacity",
         "barStyle", "glassRim", "glassGrain", "glassLiquid", "glassBlur", "barBgOpacity", "glassRealtime", "glassDebug", "wallpaperPath", "use24h", "showDate",
         "showSeconds", "showBatteryPercent", "showTray", "showSearch", "barLogoMode", "barCustomLogoPath", "barWidgets", "weekStartsMonday", "terminal", "launcher",
-        "filesCmd", "clipboardCmd", "appUsage", "clipHistory", "clipAutoPaste", "emojiRecent", "screenshotDir", "screenshotSave", "screenshotClipboard", "screenshotNotify", "nightTemp", "ccControls", "ccMigRec", "wallpaperDir", "wallpaperFavs", "wallpaperCmd"]
+        "filesCmd", "clipboardCmd", "appUsage", "clipHistory", "clipAutoPaste", "emojiRecent", "screenshotDir", "screenshotSave", "screenshotClipboard", "screenshotNotify", "nightTemp", "nightSchedule", "nightOn", "nightWindow", "ecoVisualOnSaver", "autoPowerSaver", "ccControls", "ccMigRec", "wallpaperDir", "wallpaperFavs", "wallpaperCmd"]
     // Optional bar widgets; tray and Spotlight use their existing showTray/showSearch settings.
     property var barWidgets: ["appleMenu", "appMenus", "workspaces", "volume", "keyboard", "notifications", "cpu", "ram", "net", "disk", "wifi", "bluetooth", "privacy", "controlCenter", "clock"]
     function barWidgetEnabled(id) { return barWidgets.indexOf(id) >= 0; }
@@ -187,6 +192,9 @@ Scope {
         { id: "keepawake",  label: "Keep Awake",    glyph: "coffee",     w: 1, h: 1 },
         { id: "darkmode",   label: "Dark Mode",     glyph: "contrast",   w: 1, h: 1 },
         { id: "record",     label: "Screen Recording", glyph: "record",  w: 2, h: 1 },
+        { id: "power",      label: "Power Mode",    glyph: "leaf",       w: 2, h: 1 },
+        { id: "cast",       label: "Cast Screen",   glyph: "cast",       w: 2, h: 1 },
+        { id: "project",    label: "Project Display", glyph: "monitor",  w: 2, h: 1 },
         { id: "nowplaying", label: "Now Playing",   glyph: "note",       w: 2, h: 2 },
         { id: "display",    label: "Display",       glyph: "sun",        w: 4, h: 1 },
         { id: "sound",      label: "Sound",         glyph: "speaker",    w: 4, h: 1 }
@@ -462,6 +470,48 @@ Scope {
                 ctx.beginPath(); ctx.arc(9.2, 9, 7.4, -0.62, 0.62); ctx.stroke();
             } else if (k === "bolt") {
                 poly([10, 1.5, 4.5, 10, 8.4, 10, 7.6, 16.5, 13.5, 7.6, 9.6, 7.6], true);
+            } else if (k === "leaf") {
+                ctx.beginPath();
+                ctx.moveTo(15.2, 2.8);
+                ctx.bezierCurveTo(9.2, 2.8, 3.8, 5.8, 3.6, 12.6);
+                ctx.bezierCurveTo(3.6, 13.6, 4.4, 14.4, 5.4, 14.4);
+                ctx.bezierCurveTo(12.2, 14.2, 15.2, 8.8, 15.2, 2.8);
+                ctx.closePath();
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(3.2, 14.8);
+                ctx.quadraticCurveTo(7.4, 10.6, 11.4, 6.8);
+                ctx.stroke();
+            } else if (k === "gauge") {
+                ctx.beginPath();
+                ctx.arc(9, 10.6, 6.2, PI * 0.85, PI * 2.15);
+                ctx.stroke();
+                line(9, 10.6, 12.6, 7.0);
+                circ(9, 10.6, 1.3); ctx.fill();
+            } else if (k === "flame") {
+                ctx.beginPath();
+                ctx.moveTo(9.6, 2.0);
+                ctx.bezierCurveTo(12.6, 5.2, 14.6, 7.8, 14.6, 10.8);
+                ctx.bezierCurveTo(14.6, 13.9, 12.1, 16.2, 9.0, 16.2);
+                ctx.bezierCurveTo(5.9, 16.2, 3.4, 13.9, 3.4, 10.8);
+                ctx.bezierCurveTo(3.4, 8.6, 4.7, 6.7, 6.0, 5.5);
+                ctx.bezierCurveTo(5.8, 7.2, 6.6, 8.2, 7.4, 8.5);
+                ctx.bezierCurveTo(7.1, 6.0, 8.1, 3.7, 9.6, 2.0);
+                ctx.closePath();
+                ctx.stroke();
+            } else if (k === "cast") {
+                ctx.beginPath();
+                ctx.moveTo(2.4, 6.2); ctx.lineTo(2.4, 4.4);
+                ctx.arcTo(2.4, 3.0, 3.8, 3.0, 1.4);
+                ctx.lineTo(14.2, 3.0);
+                ctx.arcTo(15.6, 3.0, 15.6, 4.4, 1.4);
+                ctx.lineTo(15.6, 13.4);
+                ctx.arcTo(15.6, 14.8, 14.2, 14.8, 1.4);
+                ctx.lineTo(11.0, 14.8);
+                ctx.stroke();
+                ctx.beginPath(); ctx.arc(2.6, 14.8, 2.4, -PI / 2, 0); ctx.stroke();
+                ctx.beginPath(); ctx.arc(2.6, 14.8, 5.2, -PI / 2, 0); ctx.stroke();
+                circ(2.6, 14.8, 1.0); ctx.fill();
             } else if (k === "appstore") {
                 line(9, 2.8, 3.8, 14.6);
                 line(9, 2.8, 14.2, 14.6);
@@ -593,8 +643,9 @@ Scope {
             radius: g.cornerR
             color: g.compositor ? (g.dark ? Qt.rgba(0.12, 0.12, 0.13, 0.12) : Qt.rgba(1, 1, 1, 0.12))
                                 : (g.dark ? Qt.rgba(0.12, 0.12, 0.13, 0.30 + g.tint * 0.9) : Qt.rgba(1, 1, 1, 0.30 + g.tint * 0.7))
-            border.width: g.compositor ? 0 : 1
-            border.color: g.dark ? Qt.rgba(1, 1, 1, 0.18) : Qt.rgba(1, 1, 1, 0.55)
+            border.width: 1
+            // compositor glass in alpha mode has no rim of its own: a hairline keeps the edge crisp
+            border.color: g.compositor ? (g.dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.5)) : (g.dark ? Qt.rgba(1, 1, 1, 0.18) : Qt.rgba(1, 1, 1, 0.55))
         }
         Loader {
             anchors.fill: parent
@@ -741,8 +792,8 @@ Scope {
             // identical to the Dock's "Normal Blur" pane: a translucent tint over the compositor blur
             color: gg.gx.compositor ? (gg.gx.dark ? Qt.rgba(0.10, 0.10, 0.11, 0.10) : Qt.rgba(1, 1, 1, 0.10))
                                     : (gg.gx.dark ? Qt.rgba(0.10, 0.10, 0.11, gg.gx.tint) : Qt.rgba(1, 1, 1, gg.gx.tint * 0.55))
-            border.width: gg.gx.compositor ? 0 : 1
-            border.color: gg.gx.dark ? Qt.rgba(0, 0, 0, 0.45) : Qt.rgba(0, 0, 0, 0.12)
+            border.width: 1
+            border.color: gg.gx.compositor ? (gg.gx.dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.5)) : (gg.gx.dark ? Qt.rgba(0, 0, 0, 0.45) : Qt.rgba(0, 0, 0, 0.12))
             Rectangle {
                 visible: !gg.gx.compositor
                 anchors.fill: parent
@@ -851,12 +902,15 @@ Scope {
         property real jN: 0
         property real jDir: 0
         property real gooMix: 0              // 0..1: how much its own glass is replaced by the shared jelly body
+        property real morphShiftX: 0         // horizontal offset while morphing out of the search pill
+        property real iconOpacity: 1
+        property real iconScale: 1
         readonly property bool down: bma.pressed
         width: d; height: d
         scale: (bounce && bma.pressed) ? 0.88 : 1
         Behavior on scale { NumberAnimation { duration: 230; easing.type: Easing.OutBack; easing.overshoot: 3.2 } }
         transform: [
-            Translate { x: b.jDir * b.jN * 4 },
+            Translate { x: b.jDir * b.jN * 4 + b.morphShiftX },
             Scale {
                 origin.x: b.width / 2; origin.y: b.height / 2
                 xScale: 1 + b.jT * 0.16 + b.jN * 0.05
@@ -867,6 +921,7 @@ Scope {
         Rectangle {
             anchors.fill: parent
             radius: b.d / 2
+            opacity: b.iconOpacity
             color: b.on ? (b.onTint !== "" ? Qt.color(b.onTint) : Qt.rgba(b.t.accent.r, b.t.accent.g, b.t.accent.b, 0.92))
                         : (bma.containsMouse ? (b.t.dark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(1, 1, 1, 0.34)) : Qt.rgba(1, 1, 1, 0))
             Behavior on color { ColorAnimation { duration: 120 } }
@@ -875,6 +930,8 @@ Scope {
             anchors.centerIn: parent
             width: b.d * 0.46; height: width
             kind: b.kind; level: b.level; flag: b.flag
+            opacity: b.iconOpacity
+            scale: b.iconScale
             color: b.on ? "white" : b.t.fg
         }
         MouseArea { id: bma; anchors.fill: parent; hoverEnabled: true; onClicked: b.clicked() }
@@ -991,9 +1048,10 @@ Scope {
         property real nowMs: 0
         property bool showClose: false
         property bool showTime: false
+        property bool animate: false             // toast only: icon pops in with a bounce + glow ring
         signal closeClicked()
         width: parent ? parent.width : 340
-        height: Math.max(74, textCol.height + 30)
+        height: Math.max(74, textCol.height + 30) + (animate ? 8 : 0)
 
         readonly property string agoText: {
             var m = Math.floor((nb.nowMs - nb.stamp) / 60000);
@@ -1001,21 +1059,68 @@ Scope {
         }
 
         Item {
+            id: nicon
             x: 14; y: 15; width: 44; height: 44
+            property real pop: nb.animate ? 0 : 1
+            scale: 0.3 + 0.7 * pop
+            opacity: Math.min(1, pop * 2)
+            Component.onCompleted: if (nb.animate) popAnim.start()
+            NumberAnimation { id: popAnim; target: nicon; property: "pop"; from: 0; to: 1; duration: 650; easing.type: Easing.OutBack; easing.overshoot: 2.2 }
+            // expanding glow ring (plays once)
             Rectangle {
-                anchors.fill: parent; radius: 10
+                id: glow
+                visible: nb.animate
+                anchors.centerIn: parent
+                width: 44; height: 44; radius: 22
+                color: "transparent"
+                border.width: 2; border.color: nb.urgency === 2 ? "#ff6b5e" : nb.t.accent
+                opacity: 0
+                SequentialAnimation {
+                    running: nb.animate
+                    PauseAnimation { duration: 180 }
+                    ParallelAnimation {
+                        NumberAnimation { target: glow; property: "opacity"; from: 0.9; to: 0; duration: 700; easing.type: Easing.OutQuad }
+                        NumberAnimation { target: glow; property: "scale"; from: 1; to: 1.9; duration: 700; easing.type: Easing.OutQuad }
+                    }
+                }
+            }
+            Rectangle {
+                anchors.fill: parent; radius: width / 2
                 visible: nimg.status !== Image.Ready
                 color: nb.t.accent
                 Glyph { anchors.centerIn: parent; width: 24; height: 24; kind: "bell"; color: "white" }
             }
-            Image {
-                id: nimg
+            // round avatar / icon (like a chat profile picture): image cropped to fill, clipped by a circle mask
+            Rectangle {
+                id: nmask
+                anchors.fill: parent; radius: width / 2
+                visible: false
+                layer.enabled: true
+            }
+            Item {
+                id: nwrap
                 anchors.fill: parent
-                visible: status === Image.Ready
-                source: nb.icon
-                sourceSize.width: 96; sourceSize.height: 96
-                fillMode: Image.PreserveAspectFit
-                asynchronous: true; smooth: true
+                visible: false
+                clip: true
+                layer.enabled: true
+                Image {
+                    id: nimg
+                    anchors.centerIn: parent
+                    // theme app icons (Papirus) are a squircle with padding: zoom in so it fills the circle; photos fill as-is
+                    readonly property bool themed: nb.icon.indexOf("image://icon/") === 0 || nb.icon.indexOf("/icons/") >= 0
+                    width: parent.width * (themed ? 1.24 : 1); height: width
+                    source: nb.icon
+                    sourceSize.width: 128; sourceSize.height: 128
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true; smooth: true
+                }
+            }
+            MultiEffect {
+                anchors.fill: parent
+                visible: nimg.status === Image.Ready
+                source: nwrap
+                maskEnabled: true
+                maskSource: nmask
             }
         }
         Column {
@@ -1318,6 +1423,23 @@ Scope {
             if (n && n.audio) { n.audio.muted = false; n.audio.volume = value; }
         }
     }
+    function toggleAppMute(app) {
+        if (!app || !app.nodes) return;
+        osdQuiet("volume", 600);
+        var next = !app.muted;
+        for (var i = 0; i < app.nodes.length; i++) {
+            var n = app.nodes[i];
+            if (n && n.audio) n.audio.muted = next;
+        }
+        audioTick++;
+    }
+    function launchCast() {
+        sh("if command -v gnome-network-displays >/dev/null 2>&1; then gnome-network-displays >/dev/null 2>&1 & else notify-send -t 4500 'Wireless Cast' 'Install gnome-network-displays first: paru -S gnome-network-displays'; fi");
+    }
+    function setDisplayMode(mode) {
+        var home = Quickshell.env("HOME") || "";
+        Quickshell.execDetached([home + "/.config/hypr/scripts/display-toggle.sh", mode]);
+    }
     readonly property var audioOutputs: audioDevices(true)
     readonly property var audioInputs: audioDevices(false)
     function audioKind(n, isOut) {
@@ -1351,6 +1473,63 @@ Scope {
     }
     readonly property bool charging: hasBattery && (bat.state === UPowerDeviceState.Charging
                                                      || bat.state === UPowerDeviceState.FullyCharged)
+    readonly property bool plugged: hasBattery && !UPower.onBattery
+
+    // power profile (power-profiles-daemon: power-saver | balanced | performance)
+    property string powerProfile: "balanced"
+    function powerLabel(p) {
+        return p === "power-saver" ? "Power Saver" : (p === "performance" ? "Performance" : "Balanced");
+    }
+    function powerGlyph(p) {
+        return p === "power-saver" ? "leaf" : (p === "performance" ? "flame" : "gauge");
+    }
+    function powerColor(p) {
+        return p === "power-saver" ? "#30D158" : (p === "performance" ? "#FF9F0A" : root.accent);
+    }
+    function refreshPowerProfile() { if (!powerProc.running) powerProc.running = true; }
+    function applyEcoVisuals(p) {
+        var home = Quickshell.env("HOME") || "";
+        var script = home + "/.config/hypr/scripts/eco-mode.sh";
+        Quickshell.execDetached([script, (ecoVisualOnSaver && p === "power-saver") ? "on" : "off"]);
+    }
+    function setPowerProfile(p) {
+        if (p !== "power-saver" && p !== "balanced" && p !== "performance") return;
+        powerProfile = p;
+        Quickshell.execDetached(["powerprofilesctl", "set", p]);
+        applyEcoVisuals(p);
+    }
+    function cyclePowerProfile() {
+        setPowerProfile(powerProfile === "power-saver" ? "balanced"
+                        : (powerProfile === "balanced" ? "performance" : "power-saver"));
+    }
+    onEcoVisualOnSaverChanged: applyEcoVisuals(powerProfile)
+    onBatPctChanged: {
+        if (autoPowerSaver && hasBattery && !plugged && batPct > 0 && batPct <= 20 && !autoSaverTripped) {
+            autoSaverTripped = true;
+            if (powerProfile !== "power-saver") setPowerProfile("power-saver");
+        }
+    }
+    onPluggedChanged: {
+        if (plugged && autoSaverTripped) {
+            autoSaverTripped = false;
+            if (autoPowerSaver && powerProfile === "power-saver") setPowerProfile("balanced");
+        } else if (!plugged && autoPowerSaver && batPct > 0 && batPct <= 20 && !autoSaverTripped) {
+            autoSaverTripped = true;
+            if (powerProfile !== "power-saver") setPowerProfile("power-saver");
+        }
+    }
+    Process {
+        id: powerProc
+        command: ["powerprofilesctl", "get"]
+        running: true
+        stdout: StdioCollector {
+            onStreamFinished: {
+                var p = text.trim();
+                if (p === "power-saver" || p === "balanced" || p === "performance") root.powerProfile = p;
+            }
+        }
+    }
+    Timer { interval: 10000; repeat: true; running: true; onTriggered: root.refreshPowerProfile() }
 
     // media
     readonly property var player: {
@@ -1591,25 +1770,28 @@ Scope {
     Timer { id: settleTimer; interval: 900; onTriggered: { root.refreshWifi(); root.refreshBt(); } }
     Timer { interval: 6000; repeat: true; running: true; triggeredOnStart: true; onTriggered: { root.refreshWifi(); root.refreshBt(); } }
 
-    // brightness
+    // brightness (perceptual curve with ultra-dim floor before display off)
     property real brightness: 0.5
     function refreshBrightness() { if (!brightProc.running) brightProc.running = true; }
     Process {
         id: brightProc
-        command: ["sh", "-c", "brightnessctl -m 2>/dev/null | head -n1"]
+        command: ["sh", "-c", "\"$HOME/.config/hypr/scripts/brightness.sh\" get 2>/dev/null"]
         stdout: StdioCollector {
             onStreamFinished: {
-                var f = text.trim().split(",");
-                if (f.length >= 4) { var p = parseInt(f[3]); if (!isNaN(p)) root.brightness = p / 100; }
+                var v = parseFloat(text.trim());
+                if (!isNaN(v)) root.brightness = Math.max(0, Math.min(1, v));
             }
         }
     }
     Timer {
         id: brightApply
         interval: 40
-        onTriggered: Quickshell.execDetached(["brightnessctl", "-q", "set", Math.max(1, Math.round(root.brightness * 100)) + "%"])
+        onTriggered: {
+            var home = Quickshell.env("HOME") || "";
+            Quickshell.execDetached([home + "/.config/hypr/scripts/brightness.sh", "set", root.brightness.toFixed(4)]);
+        }
     }
-    function setBrightness(v) { osdQuiet("brightness", 1800); brightness = Math.max(0.01, Math.min(1, v)); brightApply.restart(); }
+    function setBrightness(v) { osdQuiet("brightness", 1800); brightness = Math.max(0.0, Math.min(1, v)); brightApply.restart(); }
     onBrightnessChanged: showOsd("brightness", brightness)
     Timer { interval: 850; repeat: true; running: true; onTriggered: root.refreshBrightness() }
     // ═════════════ KEYBOARD LAYOUT ═════════════
@@ -1810,6 +1992,32 @@ Scope {
         else sh("dunstctl set-paused false 2>/dev/null || makoctl mode -r do-not-disturb 2>/dev/null || swaync-client -df 2>/dev/null");
     }
     property bool nightOn: false
+    // Schedule window that last set nightOn, e.g. "2026-12-13 night" (19:00–06:00) or "2026-12-14 day".
+    // Saved with nightOn, so a manual toggle survives restarts until the next window begins.
+    property string nightWindow: ""
+    function nightWindowKey() {
+        var d = new Date(), h = d.getHours();
+        var isNight = (h >= 19 || h < 6);
+        if (h < 6) d.setDate(d.getDate() - 1);   // after midnight still belongs to last evening's night
+        return Qt.formatDate(d, "yyyy-MM-dd") + (isNight ? " night" : " day");
+    }
+    function checkNightSchedule() {
+        if (!nightSchedule || !settingsReady) return;
+        var key = nightWindowKey();
+        if (key !== nightWindow) {
+            nightWindow = key;
+            nightOn = (key.indexOf(" night") > 0);
+        }
+    }
+    function toggleNightSchedule() {
+        nightSchedule = !nightSchedule;
+        sh("notify-send -t 2500 'Night Light' '" + (nightSchedule ? "Auto schedule ON (19:00–06:00)" : "Auto schedule OFF (manual only)") + "'");
+    }
+    onNightScheduleChanged: if (settingsReady) { nightWindow = ""; checkNightSchedule(); }
+    onNightOnChanged: {
+        if (nightOn) sh("command -v hyprsunset >/dev/null 2>&1 || notify-send -t 4500 'Night Light' 'Install hyprsunset dulu: sudo pacman -S hyprsunset'");
+    }
+    Timer { interval: 60000; repeat: true; running: true; triggeredOnStart: true; onTriggered: root.checkNightSchedule() }
     Process { id: nightProc; command: ["hyprsunset", "-t", String(root.nightTemp)]; running: root.nightOn }
     property bool keepAwake: false
     Process {
@@ -1906,6 +2114,10 @@ Scope {
         function emoji(): void { root.spotOpen("emoji"); }
         function apps(): void { root.spotOpen("apps"); }
     }
+    IpcHandler {
+        target: "display"
+        function toggle(): void { root.dispRequest++; }
+    }
 
     // ═════════════ CLIPBOARD HISTORY + EMOJI (Spotlight panels) ═════════════
     // History comes from cliphist; its `wl-paste --watch` watchers are started here (unless you already run them), and every
@@ -1944,7 +2156,7 @@ Scope {
         if (clipHistory && barEnabled && settingsReady) clipProbe.running = true;
         else { clipWatchText.running = false; clipWatchImg.running = false; }
     }
-    onSettingsReadyChanged: { clipStart(); emojiEnsure(); }
+    onSettingsReadyChanged: { clipStart(); emojiEnsure(); checkNightSchedule(); }
     onClipHistoryChanged: clipStart()
     Process {
         id: clipProbe
@@ -2215,23 +2427,141 @@ Scope {
         for (i = 0; i < catOrder.length; i++) if (map[catOrder[i]]) secs.push({ name: catOrder[i], apps: map[catOrder[i]] });
         return secs;
     }
+    function fuzzySubseq(q, t) {
+        if (q.length < 2 || q.length > t.length) return 0;
+        var best = 0, starts = 0;
+        for (var s = 0; s < t.length && starts < 3; s++) {
+            if (t.charCodeAt(s) !== q.charCodeAt(0)) continue;
+            starts++;
+            var qi = 1, prev = s, score = 400;
+            if (s === 0) score += 30;
+            else if (" -_.:/".indexOf(t.charAt(s - 1)) >= 0) score += 20;
+            else score -= Math.min(s * 2, 30);
+            for (var ti = s + 1; ti < t.length && qi < q.length; ti++) {
+                if (t.charCodeAt(ti) === q.charCodeAt(qi)) {
+                    var gap = ti - prev - 1;
+                    if (gap === 0) score += 22;
+                    else {
+                        if (" -_.:/".indexOf(t.charAt(ti - 1)) >= 0) score += 18;
+                        score -= Math.min(gap * 3, 24);
+                    }
+                    prev = ti;
+                    qi++;
+                }
+            }
+            if (qi === q.length) {
+                var span = prev - s + 1;
+                if (span <= q.length * 4 + 6) {
+                    score -= Math.max(0, (span - q.length) * 2);
+                    if (score > best) best = score;
+                }
+            }
+        }
+        return best;
+    }
+    function prefixEditDist(q, t, maxDist) {
+        var m = q.length, n = Math.min(t.length, m + maxDist + 2);
+        if (m === 0 || n === 0) return m;
+        var dp = [], i, j;
+        for (i = 0; i <= m; i++) {
+            dp[i] = new Array(n + 1);
+            dp[i][0] = i;
+        }
+        for (j = 0; j <= n; j++) dp[0][j] = j;
+        for (i = 1; i <= m; i++) {
+            var rowMin = m + maxDist + 1;
+            for (j = 1; j <= n; j++) {
+                var cost = q.charCodeAt(i - 1) === t.charCodeAt(j - 1) ? 0 : 1;
+                var v = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+                if (i > 1 && j > 1 &&
+                    q.charCodeAt(i - 1) === t.charCodeAt(j - 2) &&
+                    q.charCodeAt(i - 2) === t.charCodeAt(j - 1)) {
+                    v = Math.min(v, dp[i - 2][j - 2] + 1);
+                }
+                dp[i][j] = v;
+                if (v < rowMin) rowMin = v;
+            }
+            if (rowMin > maxDist) return maxDist + 1;
+        }
+        var best = maxDist + 1;
+        for (j = 1; j <= n; j++) if (dp[m][j] < best) best = dp[m][j];
+        return best;
+    }
+    function fuzzyScore(q, target) {
+        q = (q || "").trim().toLowerCase();
+        var t = (target || "").trim().toLowerCase();
+        if (q === "" || t === "") return 0;
+        if (t === q) return 1000;
+        if (t.indexOf(q) === 0) return 880 - Math.min(t.length - q.length, 60);
+
+        var tCompact = t.replace(/[\s\-_.:/]+/g, "");
+        if (tCompact === q) return 960;
+        if (tCompact.indexOf(q) === 0) return 840 - Math.min(tCompact.length - q.length, 60);
+
+        var rawWords = t.split(/[\s\-_.:/]+/), words = [], i;
+        for (i = 0; i < rawWords.length; i++) if (rawWords[i].length > 0) words.push(rawWords[i]);
+        for (i = 0; i < words.length; i++) {
+            if (words[i].indexOf(q) === 0) return 760 - Math.min(i * 15, 60) - Math.min(words[i].length - q.length, 30);
+        }
+        var idx = t.indexOf(q);
+        if (idx >= 0) return 640 - Math.min(idx * 2, 80);
+
+        if (words.length >= 2 && q.length >= 2) {
+            var init = "";
+            for (i = 0; i < words.length; i++) init += words[i].charAt(0);
+            if (init.indexOf(q) === 0) return 580 - (init.length - q.length) * 10;
+        }
+
+        var best = 0;
+        if (q.length >= 2) best = fuzzySubseq(q, t);
+        if (q.length >= 3) {
+            var maxDist = q.length <= 3 ? 1 : (q.length <= 6 ? 2 : 3);
+            var d0 = prefixEditDist(q, t, maxDist);
+            if (d0 <= maxDist) {
+                var anchor0 = (q.charAt(0) === t.charAt(0)) ||
+                              (q.length > 1 && t.length > 1 && q.charAt(0) === t.charAt(1) && q.charAt(1) === t.charAt(0));
+                if (!((q.length === 3 && !anchor0) || (q.length <= 5 && d0 >= 2 && !anchor0))) {
+                    var sc0 = 460 - d0 * 90 + (q.charAt(0) === t.charAt(0) ? 40 : 0) +
+                              (q.length > 1 && t.length > 1 && q.charAt(1) === t.charAt(1) ? 20 : 0);
+                    if (sc0 > best) best = sc0;
+                }
+            }
+            for (i = 1; i < words.length; i++) {
+                var w = words[i];
+                if (w.length < 2) continue;
+                var dw = prefixEditDist(q, w, maxDist);
+                if (dw <= maxDist) {
+                    var anchorW = (q.charAt(0) === w.charAt(0)) ||
+                                  (q.length > 1 && w.length > 1 && q.charAt(0) === w.charAt(1) && q.charAt(1) === w.charAt(0));
+                    if (!((q.length === 3 && !anchorW) || (q.length <= 5 && dw >= 2 && !anchorW))) {
+                        var scW = 410 - dw * 90 - Math.min(i * 15, 60) + (q.charAt(0) === w.charAt(0) ? 30 : 0);
+                        if (scW > best) best = scW;
+                    }
+                }
+            }
+        }
+        return best;
+    }
     function searchApps(q) {
         q = (q || "").trim().toLowerCase();
         if (q === "") return [];
         var list = appList, hits = [];
         for (var i = 0; i < list.length; i++) {
-            var e = list[i], n = e.name.toLowerCase(), sc = 0;
-            if (n === q) sc = 100;
-            else if (n.indexOf(q) === 0) sc = 80;
-            else if (n.indexOf(" " + q) >= 0) sc = 60;
-            else if (n.indexOf(q) >= 0) sc = 40;
-            else if ((e.genericName || "").toLowerCase().indexOf(q) >= 0) sc = 25;
-            else if ((e.comment || "").toLowerCase().indexOf(q) >= 0) sc = 10;
-            else {
-                var kw = e.keywords || [];
-                for (var k = 0; k < kw.length; k++) if (String(kw[k]).toLowerCase().indexOf(q) >= 0) { sc = 15; break; }
+            var e = list[i];
+            var sc = fuzzyScore(q, e.name);
+            var gn = fuzzyScore(q, e.genericName || "");
+            if (gn > 0) sc = Math.max(sc, Math.round(gn * 0.55));
+            if (e.id) {
+                var idSc = fuzzyScore(q, String(e.id).replace(/\.desktop$/i, ""));
+                if (idSc > 0) sc = Math.max(sc, Math.round(idSc * 0.5));
             }
-            if (sc > 0) hits.push({ e: e, s: sc + Math.min(appUsage[e.id] || 0, 20) });
+            var kw = e.keywords || [];
+            for (var k = 0; k < kw.length; k++) {
+                var ks = fuzzyScore(q, String(kw[k]));
+                if (ks > 0) sc = Math.max(sc, Math.round(ks * 0.6));
+            }
+            if ((e.comment || "").toLowerCase().indexOf(q) >= 0) sc = Math.max(sc, 180);
+            if (sc > 0) hits.push({ e: e, s: sc + Math.min(appUsage[e.id] || 0, 20) * 2 });
         }
         hits.sort(function (a, b) { return b.s - a.s; });
         return hits.map(function (h) { return h.e; });
@@ -2267,10 +2597,12 @@ Scope {
         ];
         var s = (q || "").trim().toLowerCase(), out = [];
         for (var i = 0; i < all.length; i++) {
-            if (s !== "" && all[i].title.toLowerCase().indexOf(s) < 0) continue;
+            var sc = s === "" ? 1000 : fuzzyScore(s, all[i].title);
+            if (s !== "" && sc < 300) continue;
             out.push({ title: all[i].title, sub: "Action", icon: "", glyph: all[i].glyph,
-                       confirm: all[i].confirm === true, run: all[i].run });
+                       confirm: all[i].confirm === true, run: all[i].run, _sc: sc });
         }
+        if (s !== "") out.sort(function (a, b) { return b._sc - a._sc; });
         return out;
     }
     function calcValue(expr) {
@@ -2296,13 +2628,15 @@ Scope {
     function windowItems(q) {
         var out=[], s=(q||"").trim().toLowerCase(); if(!s)return out;
         var ts=Hyprland.toplevels.values;
-        for(var i=0;i<ts.length&&out.length<4;i++){
+        for(var i=0;i<ts.length;i++){
             var t=ts[i], o=t.lastIpcObject||{}, title=String(o.title||t.title||""), cls=String(o["class"]||t.appId||""), app=root.lookup(cls), label=title||app&&app.name||cls;
-            if((label+" "+cls+" "+(app?app.name:" ")).toLowerCase().indexOf(s)<0)continue;
+            var sc = Math.max(fuzzyScore(s, label), fuzzyScore(s, cls), app ? fuzzyScore(s, app.name) : 0);
+            if(sc < 300)continue;
             var addr=String(o.address||t.address||""); if(addr!=="" && addr.indexOf("0x")!==0) addr="0x"+addr;
-            (function(win,addr,workspace,cl,name,icon){out.push({title:name,sub:"Open Window",icon:icon||"",glyph:"layers",run:function(){root.swPending={addr:addr,ws:workspace,cls:cl};swFocusTimer.restart();}});})(t,addr,o.workspace&&o.workspace.id>0?o.workspace.id:0,cls,label,app?root.iconSrc(app.icon):"");
+            (function(win,addr,workspace,cl,name,icon,score){out.push({title:name,sub:"Open Window",icon:icon||"",glyph:"layers",_sc:score,run:function(){root.swPending={addr:addr,ws:workspace,cls:cl};swFocusTimer.restart();}});})(t,addr,o.workspace&&o.workspace.id>0?o.workspace.id:0,cls,label,app?root.iconSrc(app.icon):"",sc);
         }
-        return out;
+        out.sort(function(a,b){return b._sc-a._sc;});
+        return out.slice(0,4);
     }
     function fileItems(q) {
         var out=[]; for(var i=0;i<fileHits.length&&out.length<5;i++){var path=fileHits[i];out.push({title:path.substring(path.lastIndexOf("/")+1)||path,sub:path,glyph:"folder",run:(function(p){return function(){Quickshell.execDetached(["xdg-open",p]);};})(path)});} return out;
@@ -2318,7 +2652,7 @@ Scope {
         var cv=conversion(s); if(cv) out.unshift(cv);
         else { var expr=s.replace(/^=\s*/,""); var v=calcValue(expr); if(v!==null && (s.charAt(0)==="=" || /[+*/%xX×÷()]/.test(s))) out.unshift({title:String(Number(v.toPrecision(10))),sub:"Calculator · Return to copy",glyph:"search",run:function(){Quickshell.execDetached(["wl-copy",String(v)]);}}); }
         var wins=windowItems(q); for(var j=0;j<wins.length&&out.length<6;j++)out.push(wins[j]);
-        var acts=actionItems(q); for(var k=0;k<acts.length&&out.length<6;k++)if(acts[k].title.toLowerCase().indexOf(s)===0)out.push(acts[k]);
+        var acts=actionItems(q); for(var k=0;k<acts.length&&out.length<6;k++)if(acts[k]._sc>=350)out.push(acts[k]);
         if(s.length>0 && out.length<7) out.push({title:"Search the web for “"+q.trim()+"”",sub:"Web Search · Return to open",glyph:"search",run:function(){root.webSearch(q);}});
         return out.slice(0,8);
     }
@@ -2857,7 +3191,7 @@ Scope {
         var rec = {
             nid: id, app: n.appName || "", summary: n.summary || "", body: n.body || "",
             icon: ic || "", urgency: urg, time: Date.now(),
-            timeout: n.expireTimeout > 0 ? Math.round(n.expireTimeout * 1000) : 0
+            timeout: n.expireTimeout > 0 ? Math.round(n.expireTimeout) : 0     // expireTimeout is already in ms
         };
         notifHist.insert(0, rec);
         while (notifHist.count > 60) {
@@ -3116,14 +3450,15 @@ Scope {
         if (root.activeTl && all.indexOf(root.activeTl) >= 0) order.push(root.activeTl);       // the app you are in comes first
         for (var m = 0; m < root.swMru.length; m++) if (all.indexOf(root.swMru[m]) >= 0 && order.indexOf(root.swMru[m]) < 0) order.push(root.swMru[m]);
         for (var j = 0; j < all.length; j++) if (order.indexOf(all[j]) < 0) order.push(all[j]);
-        var seen = {}, apps = [];
+        // one entry per window; apps with several windows get the window title in the label
+        var per = {}, apps = [];
+        for (var c = 0; c < order.length; c++) { var cid = order[c].appId || ""; per[cid] = (per[cid] || 0) + 1; }
         for (var k = 0; k < order.length; k++) {
             var t = order[k], id = t.appId || "";
             if (id === "") continue;
-            if (seen[id] !== undefined) { apps[seen[id]].count++; continue; }
-            var e = root.lookup(id);
-            seen[id] = apps.length;
-            apps.push({ appId: id, name: e ? e.name : id, icon: e ? e.icon : "", win: t, count: 1 });
+            var e = root.lookup(id), nm = e ? e.name : id;
+            if (per[id] > 1 && t.title) nm += ": " + t.title;
+            apps.push({ appId: id, name: nm, icon: e ? e.icon : "", win: t, count: 1 });
         }
         return apps;
     }
@@ -3137,9 +3472,14 @@ Scope {
             root.swApps = apps;
             root.swIndex = 0;                // 0 = the app you are in, so the first TAB lands on the previous one
             root.swOpen = true;
+            swShowTimer.restart();
+        } else if (!root.swShown) {
+            root.swShown = true;             // second TAB: the user is browsing, show it now
+            swShowTimer.stop();
         }
         var n = root.swApps.length;
         root.swIndex = (root.swIndex + (dir >= 0 ? 1 : n - 1)) % n;
+        if (ts > 0 && root.swReleaseTs > ts) root.swCommit(0);   // ALT was already released after this TAB
     }
     // The switcher layer holds EXCLUSIVE keyboard focus while open, and Hyprland can refuse to focus / switch
     // workspace while an exclusive layer is up. So: close the layer first, then dispatch a moment later.
@@ -3165,7 +3505,11 @@ Scope {
         console.log("[switcher] commit open=" + root.swOpen + " ts=" + ts);
         if (!root.swOpen) { if (ts > root.swReleaseTs) root.swReleaseTs = ts; return; }
         var a = root.swApps[root.swIndex];
+        var wasShown = root.swShown;
+        swShowTimer.stop();
+        root.swShown = false;
         root.swOpen = false;
+        swFocusTimer.interval = wasShown ? 60 : 1;   // exclusive keyboard layer only existed if the panel was shown
         if (!a || !a.win) return;
         try { Hyprland.refreshToplevels(); } catch (e) {}
         var ts = Hyprland.toplevels.values, hit = null, i;
@@ -3185,18 +3529,21 @@ Scope {
             addr = "" + hit.address;
             if (addr.indexOf("0x") !== 0) addr = "0x" + addr;
             var w = hit.workspace;
+            // minimized (special:minimized) or show-desktop (special:deskN) window: bring it back to the
+            // current workspace first; focusing it in place only opens the special workspace over everything
+            if (w && w.name && w.name.indexOf("special:") === 0) {
+                Quickshell.execDetached(["sh", "-c",
+                    "sleep 0.06; hyprctl eval \"hl.dispatch(hl.dsp.window.move({ workspace = '$(hyprctl activeworkspace -j | jq .id)', window = 'address:$1' })); "
+                    + "hl.dispatch(hl.dsp.focus({ window = 'address:$1' }))\"", "sh", addr]);
+                return;
+            }
             if (w && w.id > 0) ws = w.id;
             else if (hit.lastIpcObject && hit.lastIpcObject.workspace && hit.lastIpcObject.workspace.id > 0) ws = hit.lastIpcObject.workspace.id;
         }
         console.log("[switcher] app=" + a.appId + " matched=" + (hit ? "yes" : "no") + " addr=" + addr + " ws=" + ws);
-            swShowTimer.restart();
-        } else if (!root.swShown) {
-            root.swShown = true;             // second TAB: the user is browsing, show it now
-            swShowTimer.stop();
         if (!hit && !a.appId) { try { a.win.activate(); } catch (e2) {} return; }
         root.swPending = { addr: addr, ws: ws, cls: (a.appId || "").replace(/[\\"']/g, "") };
         swFocusTimer.restart();
-        if (ts > 0 && root.swReleaseTs > ts) root.swCommit(0);   // ALT was already released after this TAB
     }
     function swCancel() { console.log("[switcher] CANCEL open=" + root.swOpen + " shown=" + root.swShown); swShowTimer.stop(); root.swShown = false; root.swOpen = false; }
     // Menu bar hidden per output while a maximized window is focused there (set by hypr scripts/winctl.sh):
@@ -3221,11 +3568,7 @@ Scope {
 
     Variants {
         model: (root.settingsReady && root.barEnabled) ? Quickshell.screens : []
-        var wasShown = root.swShown;
-        swShowTimer.stop();
-        root.swShown = false;
 
-        swFocusTimer.interval = wasShown ? 60 : 1;   // exclusive keyboard layer only existed if the panel was shown
         Scope {
             id: perScreen
             required property var modelData
@@ -3236,12 +3579,11 @@ Scope {
             screen: perScreen.modelData
             readonly property bool wmHidden: root.barHiddenOn[perScreen.modelData.name] === true
 
-            anchors { left: true; right: true; top: true }
-            implicitHeight: root.barHeight + root.popRoom
+            anchors { left: true; right: true; top: true; bottom: true }
             color: "transparent"
 
-            exclusionMode: ExclusionMode.Normal
-            exclusiveZone: wmHidden ? 0 : root.barHeight
+            exclusionMode: ExclusionMode.Ignore
+            exclusiveZone: 0
 
             WlrLayershell.namespace: "macbar"
             WlrLayershell.layer: WlrLayer.Top
@@ -3261,6 +3603,9 @@ Scope {
                 BoxRegion { b: { toastArea.x; toastArea.y; toastArea.scale; return ui.boxOf(toastArea); } r: 24 * toastArea.scale }
                 BoxRegion { b: { volPop.x; volPop.y; volPop.scale; return ui.boxOf(volPop); }        r: 26 * volPop.scale }
                 BoxRegion { b: { kbPop.x; kbPop.y; kbPop.scale; return ui.boxOf(kbPop); }           r: 22 * kbPop.scale }
+                BoxRegion { b: { batPop.x; batPop.y; batPop.scale; return ui.boxOf(batPop); }       r: 22 * batPop.scale }
+                BoxRegion { b: { dispPop.x; dispPop.y; dispPop.scale; return ui.boxOf(dispPop); }    r: 24 * dispPop.scale }
+                BoxRegion { b: { morePop.x; morePop.y; morePop.scale; return ui.boxOf(morePop); }    r: 22 * morePop.scale }
                 BoxRegion { b: { levelOsd.x; levelOsd.y; levelOsd.scale; return ui.boxOf(levelOsd); } r: 1000 }
                 BoxRegion { b: { diskTip.x; diskTip.y; diskTip.scale; return ui.boxOf(diskTip); }    r: 1000 }
                 BoxRegion { b: { cc.x; cc.y; cc.scale; ccCol.y; ccPriv.y; return ui.boxOf(ccPriv); } r: 26 * cc.scale }
@@ -3336,6 +3681,24 @@ Scope {
                 property bool spReqCalm: false
                 property int emCat: 0                   // emoji category tab (0 = recents)
                 property bool spHover: false            // spSel was just changed by the pointer, so lists must not scroll to it
+                property bool spPointerMoved: false     // ignore stationary cursor under newly opened/filtered results
+                property real spLastMouseX: -1
+                property real spLastMouseY: -1
+                onSpQueryChanged: spResetPointer()
+                function spResetPointer() { spPointerMoved = false; spLastMouseX = -1; spLastMouseY = -1; }
+                function spTryHoverSelect(item, mx, my, idx, markHover) {
+                    var pt = item.mapToItem(spot, mx, my);
+                    if (spLastMouseX < 0) { spLastMouseX = pt.x; spLastMouseY = pt.y; return; }
+                    if (!spPointerMoved) {
+                        if (Math.abs(pt.x - spLastMouseX) < 2 && Math.abs(pt.y - spLastMouseY) < 2) return;
+                        spPointerMoved = true;
+                    }
+                    spLastMouseX = pt.x; spLastMouseY = pt.y;
+                    if (spSel !== idx) {
+                        if (markHover) spHover = true;
+                        spSel = idx;
+                    }
+                }
                 readonly property int emCols: 12
                 readonly property bool spFull: spMode === "apps" || spMode === "clip" || spMode === "emoji"
                 property var spResults: spMode === "actions" ? root.actionItems(spQuery)
@@ -3344,7 +3707,7 @@ Scope {
                                         : (spQuery.trim() === "" ? [] : root.homeItems(spQuery))))
 
                 function spSetMode(m) {
-                    spMode = m; spQuery = ""; spHoverLabel = ""; spSel = 0; armed = ""; clipMenu = false;
+                    spMode = m; spQuery = ""; spHoverLabel = ""; spSel = 0; armed = ""; clipMenu = false; spResetPointer();
                     spInput.text = ""; appsInput.text = ""; clipInput.text = ""; emojiInput.text = "";
                     if (m === "clip") root.clipRefresh();
                     if (m === "emoji") emCat = root.emojiRecent.length > 0 ? 0 : 1;
@@ -3358,7 +3721,7 @@ Scope {
                 }
                 function spMove(d) {
                     var n = spResults.length;
-                    if (n > 0) spSel = (Math.min(spSel, n - 1) + d + n) % n;
+                    if (n > 0) { spResetPointer(); spSel = (Math.min(spSel, n - 1) + d + n) % n; }
                 }
                 function spActivate(i) {
                     var it = spResults[i];
@@ -3382,7 +3745,7 @@ Scope {
                     if (k === Qt.Key_Escape) { spEscape(); ev.accepted = true; }
                     else if (spMode === "emoji" && (k === Qt.Key_Left || k === Qt.Key_Right || k === Qt.Key_Up || k === Qt.Key_Down)) {
                         var d = k === Qt.Key_Left ? -1 : (k === Qt.Key_Right ? 1 : (k === Qt.Key_Up ? -emCols : emCols));
-                        if (n > 0) spSel = Math.max(0, Math.min(n - 1, Math.min(spSel, n - 1) + d));
+                        if (n > 0) { spResetPointer(); spSel = Math.max(0, Math.min(n - 1, Math.min(spSel, n - 1) + d)); }
                         ev.accepted = true;
                     }
                     else if (spMode === "emoji" && (k === Qt.Key_Tab || k === Qt.Key_Backtab)) {
@@ -3439,7 +3802,7 @@ Scope {
                 }
                 // bounding box of all glass that is on screen right now (popovers, notification popups) + a refraction margin
                 readonly property rect glassRect: {
-                    var items = [menuPop, cc, cal, wifiPop, trayPop, notifPop, toastArea, volPop, kbPop, levelOsd, diskTip], x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, any = false;
+                    var items = [menuPop, cc, cal, wifiPop, trayPop, notifPop, toastArea, volPop, kbPop, batPop, dispPop, morePop, levelOsd, diskTip], x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, any = false;
                     for (var i = 0; i < items.length; i++) {
                         var it = items[i];
                         if (!it.visible) continue;
@@ -3449,7 +3812,7 @@ Scope {
                     return any ? Qt.rect(x0 - 64, y0 - 64, x1 - x0 + 128, y1 - y0 + 128) : Qt.rect(0, 0, 0, 0);
                 }
                 readonly property bool isMenu: ["apple", "app", "file", "edit", "view", "window", "help"].indexOf(pop) >= 0
-                readonly property bool anyVisible: menuPop.visible || cc.visible || cal.visible || wifiPop.visible || trayPop.visible || notifPop.visible || toastArea.visible || volPop.visible || kbPop.visible
+                readonly property bool anyVisible: menuPop.visible || cc.visible || cal.visible || wifiPop.visible || trayPop.visible || notifPop.visible || toastArea.visible || volPop.visible || kbPop.visible || batPop.visible || dispPop.visible || morePop.visible
                 onAnyVisibleChanged: root.popCount += (anyVisible ? 1 : -1)
                 onPopChanged: {
                     armed = "";
@@ -3459,8 +3822,9 @@ Scope {
                     root.notifOpen = (pop === "notif");
                     if (root.notifOpen) root.notifUnread = 0;
                     if (pop === "wifi") { root.wifiError = ""; root.scanWifi(); root.refreshConnections(); }
+                    if (pop === "bat") root.refreshPowerProfile();
                     if (pop === "spot") {
-                        spMode = "home"; spQuery = ""; spSel = 0; spExpanded = ({}); clipMenu = false;
+                        spMode = "home"; spQuery = ""; spSel = 0; spExpanded = ({}); clipMenu = false; spResetPointer();
                         spInput.text = ""; appsInput.text = ""; clipInput.text = ""; emojiInput.text = "";
                         spFocusTimer.restart();
                     }
@@ -3479,6 +3843,11 @@ Scope {
                             ui.openPop("spot", 0);
                             if (want !== "home") ui.spSetMode(want);
                         }
+                    }
+                    function onDispRequestChanged() {
+                        var fm = Hyprland.focusedMonitor;
+                        if (!(!fm || fm.name === win.modelData.name || Quickshell.screens.length === 1)) return;
+                        ui.pop = (ui.pop === "disp" ? "" : "disp");
                     }
                 }
 
@@ -3561,6 +3930,7 @@ Scope {
                             sourceSize.width: bd.width
                             smooth: true
                         }
+                        LiveBackdrop { anchors.fill: parent }
 
                         ListModel { id: wm }
                         Repeater {
@@ -3760,7 +4130,7 @@ Scope {
                         id: osdBar
                         x: 62; anchors.verticalCenter: parent.verticalCenter
                         readonly property int n: 22
-                        readonly property real segW: (levelOsd.width - 62 - 24 - (n - 1) * 3) / n
+                        readonly property real segW: (levelOsd.width - 62 - 24 - 44 - (n - 1) * 3) / n
                         spacing: 3
                         Repeater {
                             model: osdBar.n
@@ -3773,6 +4143,14 @@ Scope {
                                 Behavior on opacity { NumberAnimation { duration: 90 } }
                             }
                         }
+                    }
+                    // percentage readout
+                    Text {
+                        anchors.right: parent.right; anchors.rightMargin: 20
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 40; horizontalAlignment: Text.AlignRight
+                        text: Math.round(root.osdValue * 100) + "%"
+                        color: "white"; font.family: pal.fam; font.pixelSize: 13; font.weight: Font.DemiBold
                     }
                 }
                 // ═════════ the bar itself ═════════
@@ -3934,101 +4312,37 @@ Scope {
                         scale: root.barWidgetScale
                         spacing: 0
 
-                        // tray
-                        Repeater {
-                            model: root.showTray ? SystemTray.items : null
-                            delegate: Item {
-                                id: tray
-                                required property var modelData
-                                width: 26; height: 28
-                                Rectangle {
-                                    anchors.centerIn: parent
-                                    width: parent.width - 2
-                                    height: parent.height - 6
-                                    radius: 6
-                                    color: (ui.pop === "tray" && ui.trayItem === tray.modelData) ? pal.hover : "transparent"
-                                }
-                                Image {
-                                    anchors.centerIn: parent
-                                    width: 16; height: 16
-                                    source: tray.modelData.icon
-                                    sourceSize: Qt.size(32, 32)
-                                    fillMode: Image.PreserveAspectFit
-                                    smooth: true
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
-                                    onClicked: mouse => {
-                                        var p = tray.mapToItem(ui, 0, 0);
-                                        if (mouse.button === Qt.RightButton || (mouse.button === Qt.LeftButton && tray.modelData.onlyMenu))
-                                            ui.openTray(tray.modelData, p.x);
-                                        else if (mouse.button === Qt.MiddleButton)
-                                            tray.modelData.secondaryActivate();
-                                        else
-                                            tray.modelData.activate();
-                                    }
-                                }
-                            }
-                        }
-
-                        // system stats: dim label + value; click opens htop
-                        Repeater {
-                            model: ["cpu", "ram", "net", "disk"]
-                            delegate: Item {
-                                id: stat
-                                required property string modelData
-                                readonly property string label: ({ cpu: "CPU", ram: "RAM", net: "↓", disk: "SSD" })[modelData]
-                                readonly property int minW: ({ cpu: 28, ram: 32, net: 70, disk: 28 })[modelData]
-                                readonly property string value: modelData === "cpu" ? root.cpuPct + "%"
-                                    : modelData === "ram" ? root.ramUsedGiB.toFixed(1) + "G"
-                                    : modelData === "net" ? root.fmtRate(root.netDown) + "  ↑ " + root.fmtRate(root.netUp)
-                                    : root.diskPct + "%"
-                                visible: root.barWidgetEnabled(modelData)
-                                width: visible ? statRow.width + 14 : 0; height: 28
-                                Rectangle {
-                                    anchors.centerIn: parent
-                                    width: parent.width - 2; height: parent.height - 6; radius: 6
-                                    color: statMouse.containsMouse ? pal.hover : "transparent"
-                                }
-                                Row {
-                                    id: statRow
-                                    anchors.centerIn: parent
-                                    spacing: 4
-                                    Text {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: stat.label
-                                        color: pal.fg2
-                                        font.family: pal.fam; font.pixelSize: 11; font.weight: Font.DemiBold
-                                    }
-                                    Text {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        width: Math.max(implicitWidth, stat.minW)
-                                        text: stat.value
-                                        color: pal.fg
-                                        font.family: pal.fam; font.pixelSize: 12; font.features: { "tnum": 1 }
-                                    }
-                                }
-                                MouseArea {
-                                    id: statMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    onContainsMouseChanged: if (stat.modelData === "disk") {
-                                        ui.diskTipX = stat.mapToItem(ui, stat.width / 2, 0).x;
-                                        ui.diskTip = containsMouse;
-                                    }
-                                    onClicked: root.sh(root.terminal + " -e htop")
-                                }
-                            }
-                        }
-                        // Bluetooth has its own optional widget; it remains visible when the radio is off.
+                        // Windows-style overflow chevron (^): holds tray icons, system stats, Night Light, Bluetooth, Search, Project/Cast
                         Item {
-                            visible: root.barWidgetEnabled("bluetooth")
-                            width: root.barWidgetEnabled("bluetooth") ? 26 : 0; height: 28
-                            Glyph { anchors.centerIn: parent; width: 15; height: 15; kind: "bluetooth"; color: root.btOn && root.btConnected > 0 ? pal.fg : pal.fg2 }
-                            MouseArea { anchors.fill: parent; onClicked: ui.openPop("cc", 0) }
+                            id: moreBtn
+                            width: 26; height: 28
+                            Rectangle {
+                                anchors.centerIn: parent
+                                width: parent.width - 2; height: parent.height - 6; radius: 6
+                                color: (ui.pop === "more" || moreMa.containsMouse) ? pal.hover : "transparent"
+                            }
+                            Glyph {
+                                anchors.centerIn: parent
+                                width: 12; height: 12
+                                kind: "chevR"
+                                color: pal.fg
+                                rotation: ui.pop === "more" ? -90 : 90
+                                Behavior on rotation { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                            }
+                            Rectangle {
+                                visible: root.nightOn
+                                x: parent.width - 8; y: 6
+                                width: 5; height: 5; radius: 2.5
+                                color: "#FF9F0A"
+                            }
+                            MouseArea {
+                                id: moreMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                onClicked: ui.openPop("more", moreBtn.mapToItem(ui, 0, 0).x + moreBtn.width / 2)
+                            }
                         }
-                        // volume (opens a popover with just the volume slider)
+                        // volume (opens a popover with volume + per-app mixer)
                         Item {
                             id: volBtn
                             visible: root.barWidgetEnabled("volume")
@@ -4075,12 +4389,32 @@ Scope {
                         }
                         // battery
                         Item {
+                            id: batBtn
                             visible: root.hasBattery
                             width: root.hasBattery ? batRow.width + 14 : 0; height: 28
+                            Rectangle {
+                                anchors.centerIn: parent
+                                width: parent.width - 2; height: parent.height - 6; radius: 6
+                                color: ui.pop === "bat" ? pal.hover : "transparent"
+                            }
                             Row {
                                 id: batRow
                                 anchors.centerIn: parent
                                 spacing: 5
+                                Glyph {
+                                    visible: root.powerProfile === "power-saver" || root.powerProfile === "performance"
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 12; height: 12
+                                    kind: root.powerProfile === "power-saver" ? "leaf" : "flame"
+                                    color: root.powerProfile === "power-saver" ? "#30D158" : "#FF9F0A"
+                                }
+                                Glyph {
+                                    visible: root.plugged
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 11; height: 11
+                                    kind: "bolt"
+                                    color: "#30D158"
+                                }
                                 Text {
                                     visible: root.showBatteryPercent
                                     anchors.verticalCenter: parent.verticalCenter
@@ -4096,16 +4430,22 @@ Scope {
                                         width: 22; height: 12; radius: 3.5
                                         color: "transparent"
                                         border.width: 1
-                                        border.color: pal.fg2
+                                        border.color: pal.dark ? "#FFFFFF" : pal.fg
                                         Rectangle {
                                             x: 1.5; y: 1.5
                                             width: Math.max(2, (parent.width - 3) * Math.min(1, root.batPct / 100))
                                             height: parent.height - 3
                                             radius: 2
-                                            color: root.charging ? "#30D158" : (root.batPct <= 15 ? "#FF453A" : pal.fg)
+                                            color: root.charging ? "#30D158"
+                                                   : (root.batPct <= 15 ? "#FF453A"
+                                                   : (root.powerProfile === "power-saver" ? "#FFCC00"
+                                                   : (root.powerProfile === "performance" ? "#FF9F0A" : pal.fg)))
                                         }
                                     }
-                                    Rectangle { x: 23; y: 4; width: 2; height: 4; radius: 1; color: pal.fg2 }
+                                    Rectangle {
+                                        x: 23; y: 4; width: 2; height: 4; radius: 1
+                                        color: pal.dark ? "#FFFFFF" : pal.fg
+                                    }
                                     Glyph {
                                         visible: root.charging
                                         anchors.centerIn: bbody
@@ -4115,7 +4455,14 @@ Scope {
                                     }
                                 }
                             }
-                            MouseArea { anchors.fill: parent; onClicked: ui.openPop("cc", 0) }
+                            MouseArea {
+                                anchors.fill: parent
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                onClicked: mouse => {
+                                    if (mouse.button === Qt.RightButton) root.cyclePowerProfile();
+                                    else ui.openPop("bat", batBtn.mapToItem(ui, 0, 0).x + batBtn.width / 2);
+                                }
+                            }
                         }
                         // notification system (bell)
                         Item {
@@ -4148,13 +4495,6 @@ Scope {
                             }
                             Glyph { anchors.centerIn: parent; width: 16; height: 16; kind: "wifi"; level: root.wifiOn ? (root.wifiLevel || 1) : 3; flag: !root.wifiOn; color: root.wifiOn ? pal.fg : pal.fg2 }
                             MouseArea { anchors.fill: parent; onClicked: ui.openPop("wifi", wifiBtn.mapToItem(ui, 0, 0).x) }
-                        }
-                        // search
-                        Item {
-                            visible: root.showSearch
-                            width: root.showSearch ? 28 : 0; height: 28
-                            Glyph { anchors.centerIn: parent; width: 15; height: 15; kind: "search"; color: pal.fg }
-                            MouseArea { anchors.fill: parent; onClicked: { if (root.launcher !== "") { ui.pop = ""; root.search(); } else ui.openPop("spot", 0); } }
                         }
                         // control center
                         Item {
@@ -4261,7 +4601,7 @@ Scope {
                             width: volFlick.width - 28
                             spacing: 3
 
-                            Text { x: 4; text: "Output"; color: pal.fg2; font.family: pal.fam; font.pixelSize: 12; font.weight: Font.DemiBold; bottomPadding: 3 }
+                            Text { x: 4; text: "Output  ·  " + Math.round((root.muted ? 0 : root.volume) * 100) + "%"; color: pal.fg2; font.family: pal.fam; font.pixelSize: 12; font.weight: Font.DemiBold; bottomPadding: 3 }
                             Item {
                                 width: parent.width; height: 32
                                 CCSlider {
@@ -4295,19 +4635,23 @@ Scope {
                                 model: root.appAudioStreams
                                 delegate: Item {
                                     required property var modelData
-                                    width: volCol.width - 28; height: 54
+                                    width: volCol.width; height: 54
                                     Text {
                                         x: 4; y: 0; width: parent.width - 8
-                                        text: modelData.name + "  ·  " + Math.round(modelData.volume * 100) + "%"
-                                        color: pal.fg; elide: Text.ElideRight
+                                        text: modelData.name + "  ·  " + (modelData.muted ? "Muted" : (Math.round(modelData.volume * 100) + "%"))
+                                        color: modelData.muted ? pal.fg2 : pal.fg; elide: Text.ElideRight
                                         font.family: pal.fam; font.pixelSize: 12
                                     }
-                                    CCSlider {
-                                        t: pal; x: 0; y: 20; width: parent.width
-                                        value: modelData.volume
-                                        leftKind: "speaker"; leftLevel: modelData.volume < 0.34 ? 1 : (modelData.volume < 0.67 ? 2 : 3)
-                                        rightKind: "speaker"; rightLevel: 3
-                                        onMoved: v => root.setAppVolume(modelData, v)
+                                    Item {
+                                        x: 0; y: 20; width: parent.width; height: 30
+                                        CCSlider {
+                                            t: pal; anchors.verticalCenter: parent.verticalCenter; width: parent.width
+                                            value: modelData.muted ? 0 : modelData.volume
+                                            leftKind: "speaker"; leftLevel: modelData.muted ? 0 : (modelData.volume < 0.34 ? 1 : (modelData.volume < 0.67 ? 2 : 3))
+                                            rightKind: "speaker"; rightLevel: 3
+                                            onMoved: v => root.setAppVolume(modelData, v)
+                                        }
+                                        MouseArea { width: 28; height: parent.height; onClicked: root.toggleAppMute(modelData) }
                                     }
                                 }
                             }
@@ -4431,6 +4775,496 @@ Scope {
                     }
                 }
 
+                // ═════════ battery & power mode popover (click the battery icon) ═════════
+                Item {
+                    id: batPop
+                    z: 10
+                    width: 276
+                    height: batPopCol.height + 16
+                    x: Math.max(6, Math.min(ui.width - width * root.barPopupScale - 8, ui.menuX - width / 2))
+                    y: root.barHeight + 6
+                    opacity: ui.pop === "bat" ? 1 : 0
+                    visible: opacity > 0
+                    scale: root.barPopupScale * (ui.pop === "bat" ? 1 : 0.96)
+                    transformOrigin: Item.Top
+                    Behavior on opacity { NumberAnimation { duration: 110 } }
+                    Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                    LGlass {
+                        anchors.fill: parent
+                        backdrop: glassBackdrop.item
+                        shaderUrl: root.glassShaderUrl
+                        liquid: root.liquidActive
+                        dark: root.darkMode
+                        bx: batPop.x; by: batPop.y
+                        cornerR: 22
+                        tint: root.glassOpacity
+                        thickness: 22
+                        strength: 0.7 * root.glassLiquid
+                        rim: root.glassRim
+                        grain: root.glassGrain
+                        blur: root.glassBlur
+                        debug: root.glassDebug
+                        onShaderError: root.glassState = "failed"
+                    }
+                    MouseArea { anchors.fill: parent }
+                    Column {
+                        id: batPopCol
+                        x: 8; y: 8
+                        width: parent.width - 16
+                        spacing: 4
+                        Item {
+                            width: parent.width; height: 40
+                            Column {
+                                x: 10; anchors.verticalCenter: parent.verticalCenter
+                                spacing: 1
+                                Text {
+                                    text: "Battery"
+                                    color: pal.fg; font.family: pal.fam; font.pixelSize: 13; font.weight: Font.DemiBold
+                                }
+                                Text {
+                                    text: root.charging ? "Charging" : (root.plugged ? "Plugged In" : "On Battery")
+                                    color: pal.fg2; font.family: pal.fam; font.pixelSize: 11
+                                }
+                            }
+                            Text {
+                                anchors.right: parent.right; anchors.rightMargin: 10
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: root.batPct + "%"
+                                color: root.charging ? "#30D158" : (root.batPct <= 15 ? "#FF453A" : pal.fg)
+                                font.family: pal.fam; font.pixelSize: 18; font.weight: Font.DemiBold
+                            }
+                        }
+                        Rectangle { width: parent.width - 12; x: 6; height: 1; color: pal.sep }
+                        Text {
+                            x: 10; topPadding: 4; bottomPadding: 2
+                            text: "Power Mode"
+                            color: pal.fg2; font.family: pal.fam; font.pixelSize: 11; font.weight: Font.DemiBold
+                        }
+                        Repeater {
+                            model: [
+                                { id: "power-saver", name: "Power Saver", sub: "Maximum battery life", glyph: "leaf", c: "#30D158" },
+                                { id: "balanced",    name: "Balanced",    sub: "Automatic speed & battery", glyph: "gauge", c: "#0a84ff" },
+                                { id: "performance", name: "Performance", sub: "Maximum speed, higher draw", glyph: "flame", c: "#FF9F0A" }
+                            ]
+                            delegate: Item {
+                                id: pm
+                                required property var modelData
+                                readonly property bool active: root.powerProfile === modelData.id
+                                width: parent.width; height: 46
+                                Rectangle {
+                                    anchors.fill: parent; radius: 13
+                                    color: pm.active ? Qt.rgba(1, 1, 1, pal.dark ? 0.14 : 0.35) : (pmMa.containsMouse ? pal.hover : "transparent")
+                                }
+                                Rectangle {
+                                    x: 8; anchors.verticalCenter: parent.verticalCenter
+                                    width: 30; height: 30; radius: 15
+                                    color: pm.active ? (pm.modelData.id === "balanced" ? root.accent : pm.modelData.c) : pal.btnOff
+                                    Glyph {
+                                        anchors.centerIn: parent
+                                        width: 15; height: 15
+                                        kind: pm.modelData.glyph
+                                        color: pm.active ? "white" : pal.fg
+                                    }
+                                }
+                                Column {
+                                    x: 46; anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width - 78
+                                    spacing: 1
+                                    Text {
+                                        width: parent.width; elide: Text.ElideRight
+                                        text: pm.modelData.name
+                                        color: pal.fg; font.family: pal.fam; font.pixelSize: 13
+                                        font.weight: pm.active ? Font.DemiBold : Font.Normal
+                                    }
+                                    Text {
+                                        width: parent.width; elide: Text.ElideRight
+                                        text: pm.modelData.sub
+                                        color: pal.fg2; font.family: pal.fam; font.pixelSize: 11
+                                    }
+                                }
+                                Glyph {
+                                    visible: pm.active
+                                    anchors.right: parent.right; anchors.rightMargin: 10
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 15; height: 15
+                                    kind: "check"; color: pal.fg
+                                }
+                                MouseArea {
+                                    id: pmMa; anchors.fill: parent; hoverEnabled: true
+                                    onClicked: root.setPowerProfile(pm.modelData.id)
+                                }
+                            }
+                        }
+                        Rectangle { width: parent.width - 12; x: 6; height: 1; color: pal.sep }
+                        Item {
+                            width: parent.width; height: 34
+                            Text {
+                                x: 10; anchors.verticalCenter: parent.verticalCenter
+                                text: "Eco visuals on Saver"
+                                color: pal.fg; font.family: pal.fam; font.pixelSize: 12
+                            }
+                            Rectangle {
+                                anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
+                                width: 34; height: 18; radius: 9
+                                color: root.ecoVisualOnSaver ? "#30D158" : pal.switchOff
+                                Behavior on color { ColorAnimation { duration: 120 } }
+                                Rectangle {
+                                    x: root.ecoVisualOnSaver ? 18 : 2; y: 2
+                                    width: 14; height: 14; radius: 7; color: "white"
+                                    Behavior on x { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                                }
+                            }
+                            MouseArea { anchors.fill: parent; onClicked: root.ecoVisualOnSaver = !root.ecoVisualOnSaver }
+                        }
+                        Item {
+                            width: parent.width; height: 34
+                            Text {
+                                x: 10; anchors.verticalCenter: parent.verticalCenter
+                                text: "Auto Saver below 20%"
+                                color: pal.fg; font.family: pal.fam; font.pixelSize: 12
+                            }
+                            Rectangle {
+                                anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
+                                width: 34; height: 18; radius: 9
+                                color: root.autoPowerSaver ? "#30D158" : pal.switchOff
+                                Behavior on color { ColorAnimation { duration: 120 } }
+                                Rectangle {
+                                    x: root.autoPowerSaver ? 18 : 2; y: 2
+                                    width: 14; height: 14; radius: 7; color: "white"
+                                    Behavior on x { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                                }
+                            }
+                            MouseArea { anchors.fill: parent; onClicked: root.autoPowerSaver = !root.autoPowerSaver }
+                        }
+                    }
+                }
+
+                // ═════════ quick display switcher / Project popover (Super+P) ═════════
+                Item {
+                    id: dispPop
+                    z: 10
+                    width: 292
+                    height: dispPopCol.height + 16
+                    x: Math.max(8, ui.width - width * root.barPopupScale - 10)
+                    y: root.barHeight + 6
+                    opacity: ui.pop === "disp" ? 1 : 0
+                    visible: opacity > 0
+                    scale: root.barPopupScale * (ui.pop === "disp" ? 1 : 0.96)
+                    transformOrigin: Item.TopRight
+                    Behavior on opacity { NumberAnimation { duration: 110 } }
+                    Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                    LGlass {
+                        anchors.fill: parent
+                        backdrop: glassBackdrop.item
+                        shaderUrl: root.glassShaderUrl
+                        liquid: root.liquidActive
+                        dark: root.darkMode
+                        bx: dispPop.x; by: dispPop.y
+                        cornerR: 24
+                        tint: root.glassOpacity
+                        thickness: 22
+                        strength: 0.7 * root.glassLiquid
+                        rim: root.glassRim
+                        grain: root.glassGrain
+                        blur: root.glassBlur
+                        debug: root.glassDebug
+                        onShaderError: root.glassState = "failed"
+                    }
+                    MouseArea { anchors.fill: parent }
+                    Column {
+                        id: dispPopCol
+                        x: 8; y: 8
+                        width: parent.width - 16
+                        spacing: 4
+                        Item {
+                            width: parent.width; height: 34
+                            Text {
+                                x: 10; anchors.verticalCenter: parent.verticalCenter
+                                text: "Project"
+                                color: pal.fg; font.family: pal.fam; font.pixelSize: 14; font.weight: Font.DemiBold
+                            }
+                            Text {
+                                anchors.right: parent.right; anchors.rightMargin: 10
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "Super+P"
+                                color: pal.fg2; font.family: pal.fam; font.pixelSize: 11
+                            }
+                        }
+                        Repeater {
+                            model: [
+                                { id: "internal", name: "PC Screen Only",    sub: "Laptop display only" },
+                                { id: "mirror",   name: "Duplicate",         sub: "Mirror to external monitor" },
+                                { id: "extend",   name: "Extend",            sub: "Extend across both screens" },
+                                { id: "external", name: "Second Screen Only", sub: "External display only" }
+                            ]
+                            delegate: Item {
+                                id: dm
+                                required property var modelData
+                                width: parent.width; height: 46
+                                Rectangle { anchors.fill: parent; radius: 13; color: dmMa.containsMouse ? pal.hover : "transparent" }
+                                Rectangle {
+                                    x: 8; anchors.verticalCenter: parent.verticalCenter
+                                    width: 30; height: 30; radius: 15
+                                    color: pal.btnOff
+                                    Glyph { anchors.centerIn: parent; width: 15; height: 15; kind: "monitor"; color: pal.fg }
+                                }
+                                Column {
+                                    x: 46; anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width - 54
+                                    spacing: 1
+                                    Text { width: parent.width; elide: Text.ElideRight; text: dm.modelData.name; color: pal.fg; font.family: pal.fam; font.pixelSize: 13; font.weight: Font.Medium }
+                                    Text { width: parent.width; elide: Text.ElideRight; text: dm.modelData.sub; color: pal.fg2; font.family: pal.fam; font.pixelSize: 11 }
+                                }
+                                MouseArea {
+                                    id: dmMa; anchors.fill: parent; hoverEnabled: true
+                                    onClicked: { root.setDisplayMode(dm.modelData.id); ui.pop = ""; }
+                                }
+                            }
+                        }
+                        Rectangle { width: parent.width - 12; x: 6; height: 1; color: pal.sep }
+                        Item {
+                            width: parent.width; height: 44
+                            Rectangle { anchors.fill: parent; radius: 13; color: castRowMa.containsMouse ? pal.hover : "transparent" }
+                            Rectangle {
+                                x: 8; anchors.verticalCenter: parent.verticalCenter
+                                width: 30; height: 30; radius: 15
+                                color: root.accent
+                                Glyph { anchors.centerIn: parent; width: 15; height: 15; kind: "cast"; color: "white" }
+                            }
+                            Column {
+                                x: 46; anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width - 54
+                                spacing: 1
+                                Text { width: parent.width; elide: Text.ElideRight; text: "Connect to Wireless Display"; color: pal.fg; font.family: pal.fam; font.pixelSize: 13; font.weight: Font.Medium }
+                                Text { width: parent.width; elide: Text.ElideRight; text: "Miracast / Chromecast"; color: pal.fg2; font.family: pal.fam; font.pixelSize: 11 }
+                            }
+                            MouseArea {
+                                id: castRowMa; anchors.fill: parent; hoverEnabled: true
+                                onClicked: { ui.pop = ""; root.launchCast(); }
+                            }
+                        }
+                    }
+                }
+
+                // ═════════ Windows-style overflow tray & quick drawer (^ chevron) ═════════
+                Item {
+                    id: morePop
+                    z: 10
+                    width: 286
+                    height: morePopCol.height + 16
+                    x: Math.max(6, Math.min(ui.width - width * root.barPopupScale - 8, ui.menuX - width / 2))
+                    y: root.barHeight + 6
+                    opacity: ui.pop === "more" ? 1 : 0
+                    visible: opacity > 0
+                    scale: root.barPopupScale * (ui.pop === "more" ? 1 : 0.96)
+                    transformOrigin: Item.Top
+                    Behavior on opacity { NumberAnimation { duration: 110 } }
+                    Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                    LGlass {
+                        anchors.fill: parent
+                        backdrop: glassBackdrop.item
+                        shaderUrl: root.glassShaderUrl
+                        liquid: root.liquidActive
+                        dark: root.darkMode
+                        bx: morePop.x; by: morePop.y
+                        cornerR: 22
+                        tint: root.glassOpacity
+                        thickness: 22
+                        strength: 0.7 * root.glassLiquid
+                        rim: root.glassRim
+                        grain: root.glassGrain
+                        blur: root.glassBlur
+                        debug: root.glassDebug
+                        onShaderError: root.glassState = "failed"
+                    }
+                    MouseArea { anchors.fill: parent }
+                    Column {
+                        id: morePopCol
+                        x: 10; y: 10
+                        width: parent.width - 20
+                        spacing: 8
+
+                        // Hidden tray icons (Windows ^ tray)
+                        Column {
+                            visible: root.showTray && SystemTray.items.values.length > 0
+                            width: parent.width
+                            spacing: 6
+                            Text {
+                                x: 4; text: "System Tray"
+                                color: pal.fg2; font.family: pal.fam; font.pixelSize: 11; font.weight: Font.DemiBold
+                            }
+                            Flow {
+                                width: parent.width
+                                spacing: 6
+                                Repeater {
+                                    model: root.showTray ? SystemTray.items : null
+                                    delegate: Item {
+                                        id: mtray
+                                        required property var modelData
+                                        width: 34; height: 34
+                                        Rectangle {
+                                            anchors.fill: parent; radius: 10
+                                            color: (mtrayMa.containsMouse || (ui.pop === "tray" && ui.trayItem === mtray.modelData)) ? pal.hover : pal.btnOff
+                                        }
+                                        Image {
+                                            anchors.centerIn: parent
+                                            width: 18; height: 18
+                                            source: mtray.modelData.icon
+                                            sourceSize: Qt.size(36, 36)
+                                            fillMode: Image.PreserveAspectFit
+                                            smooth: true
+                                        }
+                                        MouseArea {
+                                            id: mtrayMa
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                                            onClicked: mouse => {
+                                                var p = mtray.mapToItem(ui, 0, 0);
+                                                if (mouse.button === Qt.RightButton || (mouse.button === Qt.LeftButton && mtray.modelData.onlyMenu))
+                                                    ui.openTray(mtray.modelData, p.x);
+                                                else if (mouse.button === Qt.MiddleButton)
+                                                    mtray.modelData.secondaryActivate();
+                                                else {
+                                                    ui.pop = "";
+                                                    mtray.modelData.activate();
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Rectangle { width: parent.width; height: 1; color: pal.sep }
+                        }
+
+                        // System stats compact 2x2 grid
+                        Column {
+                            visible: root.statsOn
+                            width: parent.width
+                            spacing: 6
+                            Item {
+                                width: parent.width; height: 16
+                                Text { x: 4; text: "System"; color: pal.fg2; font.family: pal.fam; font.pixelSize: 11; font.weight: Font.DemiBold }
+                                Text { anchors.right: parent.right; anchors.rightMargin: 4; text: "Open Monitor ↗"; color: pal.fg2; font.family: pal.fam; font.pixelSize: 10 }
+                                MouseArea { anchors.fill: parent; onClicked: { ui.pop = ""; root.sh("resources"); } }
+                            }
+                            Grid {
+                                columns: 2; spacing: 6; width: parent.width
+                                Repeater {
+                                    model: [
+                                        { id: "cpu",  label: "CPU", val: root.cpuPct + "%" },
+                                        { id: "ram",  label: "RAM", val: root.ramUsedGiB.toFixed(1) + "G (" + root.ramPct + "%)" },
+                                        { id: "net",  label: "NET", val: "↓" + root.fmtRate(root.netDown) + " ↑" + root.fmtRate(root.netUp) },
+                                        { id: "disk", label: "SSD", val: root.diskPct + "% (" + root.diskFreeGiB.toFixed(0) + "G free)" }
+                                    ]
+                                    delegate: Rectangle {
+                                        required property var modelData
+                                        width: (morePopCol.width - 6) / 2; height: 42; radius: 11
+                                        color: stMa.containsMouse ? pal.hover : pal.btnOff
+                                        Column {
+                                            x: 10; anchors.verticalCenter: parent.verticalCenter
+                                            width: parent.width - 16; spacing: 1
+                                            Text { text: modelData.label; color: pal.fg2; font.family: pal.fam; font.pixelSize: 10; font.weight: Font.DemiBold }
+                                            Text { width: parent.width; elide: Text.ElideRight; text: modelData.val; color: pal.fg; font.family: pal.fam; font.pixelSize: 12; font.features: { "tnum": 1 } }
+                                        }
+                                        MouseArea { id: stMa; anchors.fill: parent; hoverEnabled: true; onClicked: { ui.pop = ""; root.sh("resources"); } }
+                                    }
+                                }
+                            }
+                            Rectangle { width: parent.width; height: 1; color: pal.sep }
+                        }
+
+                        // Night Light toggle + Auto schedule pill
+                        Item {
+                            width: parent.width; height: 42
+                            Rectangle { anchors.fill: parent; radius: 12; color: nlRowMa.containsMouse ? pal.hover : "transparent" }
+                            Rectangle {
+                                x: 6; anchors.verticalCenter: parent.verticalCenter
+                                width: 30; height: 30; radius: 15
+                                color: root.nightOn ? "#FF9F0A" : pal.btnOff
+                                Glyph { anchors.centerIn: parent; width: 15; height: 15; kind: "nightshift"; color: root.nightOn ? "white" : pal.fg }
+                            }
+                            Column {
+                                x: 44; anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width - 116; spacing: 1
+                                Text { text: "Night Light"; color: pal.fg; font.family: pal.fam; font.pixelSize: 13; font.weight: Font.Medium }
+                                Text { text: root.nightOn ? (root.nightTemp + "K Active") : "Off"; color: pal.fg2; font.family: pal.fam; font.pixelSize: 11 }
+                            }
+                            MouseArea {
+                                id: nlRowMa
+                                x: 0; y: 0; width: parent.width - 64; height: parent.height
+                                hoverEnabled: true
+                                onClicked: root.nightOn = !root.nightOn
+                            }
+                            Rectangle {
+                                anchors.right: parent.right; anchors.rightMargin: 6
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 54; height: 24; radius: 12
+                                color: root.nightSchedule ? "#FF9F0A" : pal.btnOff
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "Auto"
+                                    color: root.nightSchedule ? "white" : pal.fg2
+                                    font.family: pal.fam; font.pixelSize: 11; font.weight: Font.DemiBold
+                                }
+                                MouseArea { anchors.fill: parent; onClicked: root.toggleNightSchedule() }
+                            }
+                        }
+
+                        // Bluetooth toggle
+                        Item {
+                            width: parent.width; height: 40
+                            Rectangle { anchors.fill: parent; radius: 12; color: btRowMa.containsMouse ? pal.hover : "transparent" }
+                            Rectangle {
+                                x: 6; anchors.verticalCenter: parent.verticalCenter
+                                width: 30; height: 30; radius: 15
+                                color: root.btOn ? root.accent : pal.btnOff
+                                Glyph { anchors.centerIn: parent; width: 15; height: 15; kind: "bluetooth"; color: root.btOn ? "white" : pal.fg }
+                            }
+                            Column {
+                                x: 44; anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width - 54; spacing: 1
+                                Text { text: "Bluetooth"; color: pal.fg; font.family: pal.fam; font.pixelSize: 13; font.weight: Font.Medium }
+                                Text { text: !root.btOn ? "Off" : (root.btConnected > 0 ? root.btConnected + " connected" : "On"); color: pal.fg2; font.family: pal.fam; font.pixelSize: 11 }
+                            }
+                            MouseArea { id: btRowMa; anchors.fill: parent; hoverEnabled: true; onClicked: root.toggleBt() }
+                        }
+
+                        // Quick bottom buttons: Search, Project, Cast
+                        Row {
+                            width: parent.width
+                            spacing: 6
+                            Repeater {
+                                model: [
+                                    { id: "search",  label: "Search",  glyph: "search" },
+                                    { id: "project", label: "Project", glyph: "monitor" },
+                                    { id: "cast",    label: "Cast",    glyph: "cast" }
+                                ]
+                                delegate: Rectangle {
+                                    required property var modelData
+                                    width: (morePopCol.width - 12) / 3; height: 34; radius: 11
+                                    color: qaMa.containsMouse ? pal.hover : pal.btnOff
+                                    Row {
+                                        anchors.centerIn: parent; spacing: 5
+                                        Glyph { anchors.verticalCenter: parent.verticalCenter; width: 13; height: 13; kind: modelData.glyph; color: pal.fg }
+                                        Text { anchors.verticalCenter: parent.verticalCenter; text: modelData.label; color: pal.fg; font.family: pal.fam; font.pixelSize: 11; font.weight: Font.Medium }
+                                    }
+                                    MouseArea {
+                                        id: qaMa; anchors.fill: parent; hoverEnabled: true
+                                        onClicked: {
+                                            if (modelData.id === "search") {
+                                                if (root.launcher !== "") { ui.pop = ""; root.search(); }
+                                                else ui.openPop("spot", 0);
+                                            } else if (modelData.id === "project") ui.openPop("disp", 0);
+                                            else { ui.pop = ""; root.launchCast(); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // ═════════ notification popups (top right, under the bar) ═════════
                 Item {
                     id: toastMask
@@ -4442,7 +5276,7 @@ Scope {
                     id: toastArea
                     z: 12
                     width: 364
-                    x: ui.width - width - 10
+                    x: ui.width - width - 8
                     y: root.barHeight + 8
                     height: toastCol.height
                     visible: ui.toastsShown
@@ -4464,22 +5298,18 @@ Scope {
                                 required property int timeout
                                 property bool shown: false
                                 property bool leaving: false
-                                readonly property int life: timeout > 0 ? timeout : (urgency === 2 ? 10000 : 6000)
+                                readonly property int life: urgency === 2 ? (timeout > 0 ? timeout : 10000) : Math.min(timeout > 0 ? timeout : 3000, 3000)     // normal toasts: 3 s max
                                 width: toastCol.width
                                 height: tbody.height
                                 opacity: (shown && !leaving) ? 1 : 0
-                                scale: (shown && !leaving) ? 1 : 0.96
-                                transformOrigin: Item.Top
-                                Behavior on opacity { NumberAnimation { duration: 180 } }
-                                Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                                scale: (shown && !leaving) ? 1 : 0.9
+                                transformOrigin: Item.TopRight
+                                transform: Translate { x: (toast.shown && !toast.leaving) ? 0 : 70; Behavior on x { NumberAnimation { duration: toast.leaving ? 220 : 520; easing.type: toast.leaving ? Easing.InCubic : Easing.OutBack; easing.overshoot: 1.4 } } }
+                                Behavior on opacity { NumberAnimation { duration: 200 } }
+                                Behavior on scale { NumberAnimation { duration: 480; easing.type: Easing.OutBack; easing.overshoot: 1.6 } }
                                 Component.onCompleted: shown = true
                                 function dismiss() { leaving = true; goneTimer.restart(); }
-                                Timer { interval: 200; id: goneTimer; onTriggered: root.notifToastRemove(toast.nid) }
-                                Timer {
-                                    interval: toast.life
-                                    running: toast.shown && !toast.leaving && !thov.hovered
-                                    onTriggered: toast.dismiss()
-                                }
+                                Timer { interval: 240; id: goneTimer; onTriggered: root.notifToastRemove(toast.nid) }
                                 HoverHandler { id: thov }
 
                                 LGlass {
@@ -4499,6 +5329,26 @@ Scope {
                                     debug: root.glassDebug
                                     onShaderError: root.glassState = "failed"
                                 }
+                                // glass reflection: soft sheen from the top, a bright rim that fades toward the bottom, a dark inner hairline
+                                Rectangle {
+                                    anchors.fill: parent; radius: 24
+                                    gradient: Gradient {
+                                        orientation: Gradient.Vertical
+                                        GradientStop { position: 0.0;  color: Qt.rgba(1, 1, 1, 0.20) }
+                                        GradientStop { position: 0.35; color: Qt.rgba(1, 1, 1, 0.05) }
+                                        GradientStop { position: 1.0;  color: Qt.rgba(1, 1, 1, 0.0) }
+                                    }
+                                }
+                                Rectangle {
+                                    anchors.fill: parent; radius: 24
+                                    color: "transparent"
+                                    border.width: 1.2; border.color: Qt.rgba(1, 1, 1, 0.34)
+                                }
+                                Rectangle {
+                                    anchors.fill: parent; anchors.margins: 1.2; radius: 22.8
+                                    color: "transparent"
+                                    border.width: 1; border.color: Qt.rgba(0, 0, 0, 0.12)
+                                }
                                 MouseArea {
                                     anchors.fill: parent
                                     onClicked: { root.notifActivate(toast.nid); toast.dismiss(); }
@@ -4510,7 +5360,34 @@ Scope {
                                     app: toast.app; summary: toast.summary; body: toast.body; icon: toast.icon
                                     urgency: toast.urgency; stamp: toast.time; nowMs: clock.date.getTime()
                                     showClose: thov.hovered
+                                    animate: true
                                     onCloseClicked: toast.dismiss()
+                                }
+                                // countdown line: drains over the toast's life, pauses on hover, dismisses at the end
+                                Rectangle {
+                                    id: tbar
+                                    anchors.bottom: parent.bottom; anchors.bottomMargin: 7
+                                    x: 20; height: 3; radius: 1.5
+                                    width: parent.width - 40
+                                    color: toast.urgency === 2 ? "#ff6b5e" : pal.accent
+                                    opacity: 0.85
+                                    NumberAnimation on width {
+                                        from: toast.width - 40; to: 0
+                                        duration: toast.life
+                                        running: toast.shown && !toast.leaving
+                                        paused: thov.hovered
+                                    }
+                                }
+                                Timer {
+                                    interval: toast.life
+                                    running: toast.shown && !toast.leaving && !thov.hovered
+                                    onTriggered: toast.dismiss()
+                                }
+                                // failsafe: a toast can never outlive its life by more than 4 s, even if hover state sticks
+                                Timer {
+                                    interval: toast.life + 4000
+                                    running: toast.shown && !toast.leaving
+                                    onTriggered: toast.dismiss()
                                 }
                             }
                         }
@@ -4605,6 +5482,12 @@ Scope {
                         color: pal.fg2
                         font.family: pal.fam; font.pixelSize: 14
                     }
+                    Item {
+                        id: nflMask
+                        x: 12; y: 92; width: parent.width - 24; height: nfl.height
+                        visible: false; layer.enabled: true
+                        Rectangle { anchors.fill: parent; radius: 16; color: "black" }
+                    }
                     Flickable {
                         id: nfl
                         x: 12; y: 92
@@ -4613,6 +5496,9 @@ Scope {
                         contentHeight: ncol.height
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
+                        // round the clip: a card cut off by the list's edge keeps rounded corners instead of a square cut
+                        layer.enabled: true
+                        layer.effect: MultiEffect { maskEnabled: true; maskSource: nflMask }
                         Column {
                             id: ncol
                             width: nfl.width
@@ -5350,7 +6236,7 @@ Scope {
                     transformOrigin: Item.TopRight
                     Behavior on opacity { NumberAnimation { duration: 110 } }
                     Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
-                    onVisibleChanged: if (visible) { root.refreshWifi(); root.refreshBt(); root.refreshBrightness(); }
+                    onVisibleChanged: if (visible) { root.refreshWifi(); root.refreshBt(); root.refreshBrightness(); root.refreshPowerProfile(); }
 
                     ShaderEffectSource {
                         id: ccSrc
@@ -5427,6 +6313,9 @@ Scope {
                         case "display": return cDisplay;
                         case "sound": return cSound;
                         case "record": return cRecord;
+                        case "power": return cPower;
+                        case "cast": return cCast;
+                        case "project": return cProject;
                         }
                         return null;
                     }
@@ -5523,13 +6412,89 @@ Scope {
                         }
                     }
                     Component {
+                        id: cPower
+                        CCTile {
+                            t: pal; gx: ccg
+                            CCBtn {
+                                t: pal; gx: ccg
+                                x: 13; anchors.verticalCenter: parent.verticalCenter
+                                kind: root.powerGlyph(root.powerProfile)
+                                on: root.powerProfile !== "balanced"
+                                onTint: root.powerColor(root.powerProfile)
+                                onClicked: root.cyclePowerProfile()
+                            }
+                            MouseArea {
+                                x: 57; width: parent.width - 57; height: parent.height
+                                onClicked: root.cyclePowerProfile()
+                            }
+                            Column {
+                                x: 63; anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width - 63 - 12
+                                spacing: 1
+                                Text { width: parent.width; elide: Text.ElideRight; text: "Power"; color: pal.fg; font.family: pal.fam; font.pixelSize: 13; font.weight: Font.DemiBold }
+                                Text { width: parent.width; elide: Text.ElideRight; text: root.powerLabel(root.powerProfile); color: pal.fg2; font.family: pal.fam; font.pixelSize: 12 }
+                            }
+                        }
+                    }
+                    Component {
+                        id: cCast
+                        CCTile {
+                            t: pal; gx: ccg
+                            CCBtn {
+                                t: pal; gx: ccg
+                                x: 13; anchors.verticalCenter: parent.verticalCenter
+                                kind: "cast"; on: false
+                                onClicked: { ui.pop = ""; root.launchCast(); }
+                            }
+                            MouseArea {
+                                x: 57; width: parent.width - 57; height: parent.height
+                                onClicked: { ui.pop = ""; root.launchCast(); }
+                            }
+                            Column {
+                                x: 63; anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width - 63 - 12
+                                spacing: 1
+                                Text { width: parent.width; elide: Text.ElideRight; text: "Cast"; color: pal.fg; font.family: pal.fam; font.pixelSize: 13; font.weight: Font.DemiBold }
+                                Text { width: parent.width; elide: Text.ElideRight; text: "Wireless"; color: pal.fg2; font.family: pal.fam; font.pixelSize: 12 }
+                            }
+                        }
+                    }
+                    Component {
+                        id: cProject
+                        CCTile {
+                            t: pal; gx: ccg
+                            CCBtn {
+                                t: pal; gx: ccg
+                                x: 13; anchors.verticalCenter: parent.verticalCenter
+                                kind: "monitor"; on: false
+                                onClicked: ui.openPop("disp", 0)
+                            }
+                            MouseArea {
+                                x: 57; width: parent.width - 57; height: parent.height
+                                onClicked: ui.openPop("disp", 0)
+                            }
+                            Column {
+                                x: 63; anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width - 63 - 12
+                                spacing: 1
+                                Text { width: parent.width; elide: Text.ElideRight; text: "Project"; color: pal.fg; font.family: pal.fam; font.pixelSize: 13; font.weight: Font.DemiBold }
+                                Text { width: parent.width; elide: Text.ElideRight; text: "Display"; color: pal.fg2; font.family: pal.fam; font.pixelSize: 12 }
+                            }
+                        }
+                    }
+                    Component {
                         id: cNight
                         CCTile {
                             t: pal; gx: ccg
                             CCBtn {
                                 t: pal; gx: ccg; anchors.centerIn: parent
-                                kind: "nightshift"; on: root.nightOn
+                                kind: "nightshift"; on: root.nightOn; onTint: "#FF9F0A"
                                 onClicked: root.nightOn = !root.nightOn
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                acceptedButtons: Qt.RightButton
+                                onClicked: root.toggleNightSchedule()
                             }
                         }
                     }
@@ -5967,10 +6932,10 @@ Scope {
                     id: swPanel
                     z: 10
                     readonly property int n: root.swApps.length
-                    readonly property real cw: Math.min(92, (swRoot.width - 160) / Math.max(n, 1))
+                    readonly property real cw: Math.min(200, (swRoot.width - 160) / Math.max(n, 1))
                     readonly property real ico: Math.round(cw * 0.7)
                     readonly property real pad: 14
-                    readonly property real cellH: Math.round(cw * 0.8)
+                    readonly property real cellH: Math.round(cw * 0.7)
                     readonly property real padY: 9
                     width: n * cw + 2 * pad
                     height: padY + cellH + 25
@@ -6020,11 +6985,31 @@ Scope {
                             x: swPanel.pad + index * swPanel.cw
                             y: swPanel.padY
                             width: swPanel.cw; height: swPanel.cellH
+                            // window preview (like Windows Alt+Tab); the app icon shows until the first frame arrives
                             Image {
+                                visible: !swPrev.hasContent
                                 anchors.centerIn: parent
-                                width: swPanel.ico; height: swPanel.ico
+                                width: swPanel.ico * 0.6; height: swPanel.ico * 0.6
                                 source: root.swIcon(swCell.modelData)
                                 sourceSize.width: 128; sourceSize.height: 128
+                                fillMode: Image.PreserveAspectFit
+                                smooth: true; mipmap: true
+                                asynchronous: true
+                            }
+                            ScreencopyView {
+                                id: swPrev
+                                anchors.fill: parent
+                                anchors.margins: 8
+                                captureSource: root.swShown ? swCell.modelData.win : null
+                                live: root.swShown
+                            }
+                            Image {
+                                visible: swPrev.hasContent
+                                anchors.right: parent.right; anchors.bottom: parent.bottom
+                                anchors.rightMargin: 4; anchors.bottomMargin: 4
+                                width: Math.round(swPanel.cw * 0.22); height: width
+                                source: root.swIcon(swCell.modelData)
+                                sourceSize.width: 64; sourceSize.height: 64
                                 fillMode: Image.PreserveAspectFit
                                 smooth: true; mipmap: true
                                 asynchronous: true
@@ -6423,14 +7408,31 @@ Scope {
             WlrLayershell.namespace: "macbarbg"
             WlrLayershell.layer: WlrLayer.Bottom
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-            // the bar's shape for the compositor (ext-background-effect): hyprglass draws its glass there
-            BackgroundEffect.blurRegion: Region { item: barBgFill }
 
             Rectangle {
                 id: barBgFill
                 anchors.fill: parent
-                color: root.darkMode ? Qt.rgba(0.10, 0.10, 0.11, root.barBgOpacity) : Qt.rgba(1, 1, 1, root.barBgOpacity)
+                gradient: Gradient {
+                    orientation: Gradient.Vertical
+                    GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 1.0) }
+                    GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.0) }
+                }
             }
+        }
+
+        // Top-edge strut: `win` anchors all 4 edges for popovers, so wlr-layer-shell ignores its exclusiveZone.
+        PanelWindow {
+            screen: perScreen.modelData
+            visible: root.barHiddenOn[perScreen.modelData.name] !== true
+            anchors { left: true; right: true; top: true }
+            implicitHeight: root.barHeight
+            color: "transparent"
+            exclusionMode: ExclusionMode.Normal
+            exclusiveZone: root.barHeight
+            mask: Region { }
+            WlrLayershell.namespace: "macbar-strut"
+            WlrLayershell.layer: WlrLayer.Bottom
+            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
         }
 
         // ═════════ Spotlight lives in its OWN layer (namespace "macspot") ═════════
@@ -6887,10 +7889,16 @@ Scope {
                         }
                     }
 
-                    // ── search pill + the four round buttons ──
-                    Row {
+                    // ── search pill + the five round buttons (full width by default, morphs into round buttons on hover) ──
+                    Item {
                         id: spRow
-                        spacing: 8
+                        width: spot.width
+                        height: 48
+                        readonly property bool iconsOpen: spBarHover.hovered || spot.jDown || ui.spHoverLabel !== "" || (ui.spMode !== "home" && !ui.spFull)
+                        property real morphT: iconsOpen ? 1 : 0
+                        Behavior on morphT { NumberAnimation { duration: 360; easing.type: Easing.OutCubic } }
+                        readonly property bool morphing: morphT > 0.002 && morphT < 0.998
+                        readonly property real morphMix: morphing ? Math.min(1, Math.min(morphT, 1 - morphT) * 14) : 0
                         opacity: !ui.spFull ? 1 : 0
                         visible: opacity > 0
                         scale: !ui.spFull ? 1 : 0.94
@@ -6901,11 +7909,129 @@ Scope {
                         layer.sourceRect: Qt.rect(-24, -24, width + 48, height + 48)
                         layer.effect: MultiEffect { blurEnabled: true; blurMax: 32; blur: Math.min(1, (1 - spRow.opacity) * 0.9) }
 
+                        HoverHandler { id: spBarHover }
+
+                        // ── liquid-glass metaball morph: the right half of the bar pinches in-place into 5 round buttons ──
+                        Item {
+                            id: morphGoo
+                            z: 0
+                            x: -16
+                            width: spot.width + 32
+                            height: 48 * 1.5
+                            y: 24 - height / 2
+                            visible: !ui.spFull && spRow.morphing
+                            opacity: spRow.morphMix
+                            readonly property real pillW: spot.width - 5 * 56
+                            readonly property real bridgeH: 48 * Math.max(0, 1 - spRow.morphT)
+
+                            Item {
+                                id: morphSrc
+                                anchors.fill: parent
+                                Rectangle {   // fixed left search pill (0 .. pillW)
+                                    x: 16; y: (parent.height - height) / 2
+                                    width: morphGoo.pillW; height: 48; radius: 24; color: "white"
+                                }
+                                Rectangle {   // pinching bridge across the right half (pillW-24 .. spot.width-24)
+                                    visible: morphGoo.bridgeH > 0.5
+                                    x: 16 + morphGoo.pillW - 24
+                                    y: (parent.height - height) / 2
+                                    width: 5 * 56
+                                    height: morphGoo.bridgeH
+                                    radius: height / 2
+                                    color: "white"
+                                }
+                                Repeater {    // the 5 round buttons in-place
+                                    model: 5
+                                    delegate: Rectangle {
+                                        required property int index
+                                        readonly property real cx: morphGoo.pillW + 8 + index * 56 + 24
+                                        width: 48; height: 48; radius: 24; color: "white"
+                                        x: 16 + cx - width / 2
+                                        y: (parent.height - height) / 2
+                                    }
+                                }
+                            }
+                            ShaderEffectSource { id: morphTex; sourceItem: morphSrc; hideSource: true; live: morphGoo.visible; visible: false }
+                            MultiEffect {
+                                id: morphBlur
+                                source: morphTex
+                                width: morphGoo.width; height: morphGoo.height
+                                blurEnabled: true; blurMax: 32; blur: 0.46
+                                autoPaddingEnabled: false
+                                visible: false
+                            }
+                            ShaderEffectSource { id: morphMask; sourceItem: morphBlur; live: morphGoo.visible; visible: false }
+
+                            Item {
+                                anchors.fill: parent
+                                layer.enabled: true
+                                layer.effect: MultiEffect { maskEnabled: true; maskSource: morphMask; maskThresholdMin: 0.5; maskSpreadAtMin: 0.12 }
+                                GGlass {
+                                    x: 0; width: parent.width; height: 48 + 3
+                                    y: (parent.height - height) / 2
+                                    gx: spg; cornerR: height / 2; thickness: 22; strengthMul: 0.8; shadowAmt: 0
+                                }
+                            }
+
+                            Item {
+                                id: morphSrcIn
+                                anchors.fill: parent
+                                readonly property real w: spg.outlineW
+                                Rectangle {
+                                    x: 16 + morphSrcIn.w; y: (parent.height - height) / 2
+                                    width: Math.max(1, morphGoo.pillW - 2 * morphSrcIn.w); height: 48 - 2 * morphSrcIn.w; radius: height / 2; color: "white"
+                                }
+                                Rectangle {
+                                    visible: morphGoo.bridgeH > 2 * morphSrcIn.w + 0.5
+                                    x: 16 + morphGoo.pillW - 24 + morphSrcIn.w
+                                    y: (parent.height - height) / 2
+                                    width: Math.max(1, 5 * 56 - 2 * morphSrcIn.w)
+                                    height: Math.max(1, morphGoo.bridgeH - 2 * morphSrcIn.w)
+                                    radius: height / 2
+                                    color: "white"
+                                }
+                                Repeater {
+                                    model: 5
+                                    delegate: Rectangle {
+                                        required property int index
+                                        readonly property real cx: morphGoo.pillW + 8 + index * 56 + 24
+                                        width: 48 - 2 * morphSrcIn.w; height: width; radius: width / 2; color: "white"
+                                        x: 16 + cx - width / 2
+                                        y: (parent.height - height) / 2
+                                    }
+                                }
+                            }
+                            ShaderEffectSource { id: morphTexIn; sourceItem: morphSrcIn; hideSource: true; live: morphGoo.visible; visible: false }
+                            MultiEffect {
+                                id: morphBlurIn
+                                source: morphTexIn
+                                width: morphGoo.width; height: morphGoo.height
+                                blurEnabled: true; blurMax: 32; blur: 0.46
+                                autoPaddingEnabled: false
+                                visible: false
+                            }
+                            ShaderEffectSource { id: morphMaskIn; sourceItem: morphBlurIn; live: morphGoo.visible; visible: false }
+
+                            Item {
+                                anchors.fill: parent
+                                layer.enabled: true
+                                layer.effect: MultiEffect { maskEnabled: true; maskInverted: true; maskSource: morphMaskIn; maskThresholdMin: 0.5; maskSpreadAtMin: 0.12 }
+                                Item {
+                                    anchors.fill: parent
+                                    layer.enabled: true
+                                    layer.effect: MultiEffect { maskEnabled: true; maskSource: morphMask; maskThresholdMin: 0.5; maskSpreadAtMin: 0.12 }
+                                    Rectangle { anchors.fill: parent; color: Qt.rgba(0.27, 0.27, 0.29, spPal.dark ? spg.outlineA : spg.outlineA * 0.75) }
+                                }
+                            }
+                        }
+
                         Item {
                             id: spPill
-                            width: spot.width - 5 * 56
+                            z: 2
+                            x: 0; y: 0
+                            width: spRow.iconsOpen ? (spot.width - 5 * 56) : spot.width
                             height: 48
-                            GGlass { anchors.fill: parent; gx: spg; outline: true; cornerR: 24; thickness: 20; strengthMul: 0.7; shadowAmt: 0.7; opacity: 1 - spot.pillMix }
+                            GGlass { anchors.fill: parent; gx: spg; outline: true; cornerR: 24; thickness: 20; strengthMul: 0.7; shadowAmt: 0.7; opacity: (1 - spot.pillMix) * (1 - spRow.morphMix) }
                             Glyph {
                                 x: 18; anchors.verticalCenter: parent.verticalCenter
                                 width: 18; height: 18
@@ -6974,47 +8100,60 @@ Scope {
                                 selectedTextColor: "white"
                                 font.family: spPal.fam; font.pixelSize: 17
                                 horizontalAlignment: /[\u0590-\u08ff]/.test(text) ? Text.AlignRight : Text.AlignLeft
-                                onTextChanged: { if (!ui.spFull) { ui.spQuery = text; ui.spSel = 0; ui.armed = ""; if (/^(file|find)\s+/i.test(text)) root.updateFileSearch(text.replace(/^(file|find)\s+/i, "").trim()); } }
+                                onTextChanged: { if (!ui.spFull) { ui.spQuery = text; ui.spSel = 0; ui.armed = ""; ui.spResetPointer(); if (/^(file|find)\s+/i.test(text)) root.updateFileSearch(text.replace(/^(file|find)\s+/i, "").trim()); } }
                                 Keys.onPressed: event => ui.spKey(event)
                             }
                         }
-                        Repeater {
-                            model: [
-                                { k: "appstore", id: "apps", label: "Apps" }, { k: "folder", id: "files", label: "Files" },
-                                { k: "layers", id: "actions", label: "Actions" }, { k: "clipboard", id: "clip", label: "Clipboard" }, { k: "smile", id: "emoji", label: "Emoji" }
-                            ]
-                            delegate: CCBtn {
-                                id: sbtn
-                                required property var modelData
-                                required property int index
-                                t: spPal; gx: spg
-                                outline: true
-                                d: 48
-                                shadow: 0.7
-                                kind: modelData.k
-                                on: ui.spMode === modelData.id
-                                readonly property int dIdx: index - spot.jIdx
-                                jT: (spot.jIdx >= 0 && dIdx === 0) ? Math.max(0, spot.jT) : 0
-                                jN: (spot.jIdx >= 0 && Math.abs(dIdx) === 1) ? Math.max(0, spot.jT) : 0
-                                jDir: dIdx > 0 ? -1 : 1
-                                gooMix: (spot.jIdx >= 0 && Math.abs(dIdx) <= 1) ? Math.min(1, Math.max(0, spot.jT) * 3) : 0
-                                z: (spot.jIdx >= 0 && dIdx === 0) ? 5 : 0
-                                onDownChanged: {
-                                    if (down) { spot.jIdx = index; spot.jDown = true; }
-                                    else if (spot.jIdx === index) spot.jDown = false;
-                                }
-                                HoverHandler {
-                                    onHoveredChanged: {
-                                        if (hovered) ui.spHoverLabel = modelData.label;
-                                        else if (ui.spHoverLabel === modelData.label) ui.spHoverLabel = "";
+                        Row {
+                            id: spIconsRow
+                            z: 1
+                            x: spot.width - 5 * 56 + 8
+                            y: 0
+                            spacing: 8
+                            visible: spRow.morphT > 0.01
+                            enabled: spRow.iconsOpen
+                            Repeater {
+                                model: [
+                                    { k: "appstore", id: "apps", label: "Apps" }, { k: "folder", id: "files", label: "Files" },
+                                    { k: "layers", id: "actions", label: "Actions" }, { k: "clipboard", id: "clip", label: "Clipboard" }, { k: "smile", id: "emoji", label: "Emoji" }
+                                ]
+                                delegate: CCBtn {
+                                    id: sbtn
+                                    required property var modelData
+                                    required property int index
+                                    t: spPal; gx: spg
+                                    outline: true
+                                    d: 48
+                                    shadow: 0.7
+                                    kind: modelData.k
+                                    on: ui.spMode === modelData.id
+                                    readonly property int dIdx: index - spot.jIdx
+                                    readonly property real emerge: Math.max(0, Math.min(1, (spRow.morphT - 0.35) / 0.45))
+                                    morphShiftX: 0
+                                    iconOpacity: emerge
+                                    iconScale: 0.55 + 0.45 * emerge
+                                    jT: (spot.jIdx >= 0 && dIdx === 0) ? Math.max(0, spot.jT) : 0
+                                    jN: (spot.jIdx >= 0 && Math.abs(dIdx) === 1) ? Math.max(0, spot.jT) : 0
+                                    jDir: dIdx > 0 ? -1 : 1
+                                    gooMix: Math.max(spRow.morphMix, (spot.jIdx >= 0 && Math.abs(dIdx) <= 1) ? Math.min(1, Math.max(0, spot.jT) * 3) : 0)
+                                    z: (spot.jIdx >= 0 && dIdx === 0) ? 5 : 0
+                                    onDownChanged: {
+                                        if (down) { spot.jIdx = index; spot.jDown = true; }
+                                        else if (spot.jIdx === index) spot.jDown = false;
                                     }
-                                }
-                                onClicked: {
-                                    if (modelData.id === "apps") ui.spSetMode(ui.spMode === "apps" ? "home" : "apps");
-                                    else if (modelData.id === "actions") ui.spSetMode(ui.spMode === "actions" ? "home" : "actions");
-                                    else if (modelData.id === "files") { ui.pop = ""; root.sh(root.filesCmd); }
-                                    else if (modelData.id === "clip") ui.spSetMode(ui.spMode === "clip" ? "home" : "clip");
-                                    else ui.spSetMode(ui.spMode === "emoji" ? "home" : "emoji");
+                                    HoverHandler {
+                                        onHoveredChanged: {
+                                            if (hovered) ui.spHoverLabel = modelData.label;
+                                            else if (ui.spHoverLabel === modelData.label) ui.spHoverLabel = "";
+                                        }
+                                    }
+                                    onClicked: {
+                                        if (modelData.id === "apps") ui.spSetMode(ui.spMode === "apps" ? "home" : "apps");
+                                        else if (modelData.id === "actions") ui.spSetMode(ui.spMode === "actions" ? "home" : "actions");
+                                        else if (modelData.id === "files") { ui.pop = ""; root.sh(root.filesCmd); }
+                                        else if (modelData.id === "clip") ui.spSetMode(ui.spMode === "clip" ? "home" : "clip");
+                                        else ui.spSetMode(ui.spMode === "emoji" ? "home" : "emoji");
+                                    }
                                 }
                             }
                         }
@@ -7105,7 +8244,8 @@ Scope {
                                     MouseArea {
                                         anchors.fill: parent
                                         hoverEnabled: true
-                                        onEntered: ui.spSel = rr.index
+                                        onEntered: if (ui.spPointerMoved) ui.spSel = rr.index
+                                        onPositionChanged: mouse => ui.spTryHoverSelect(this, mouse.x, mouse.y, rr.index, false)
                                         onClicked: ui.spActivate(rr.index)
                                     }
                                 }
@@ -7296,7 +8436,8 @@ Scope {
                                 MouseArea {
                                     anchors.fill: parent
                                     hoverEnabled: true
-                                    onEntered: { if (ui.spSel !== cr.index) { ui.spHover = true; ui.spSel = cr.index; } }
+                                    onEntered: { if (ui.spPointerMoved && ui.spSel !== cr.index) { ui.spHover = true; ui.spSel = cr.index; } }
+                                    onPositionChanged: mouse => ui.spTryHoverSelect(this, mouse.x, mouse.y, cr.index, true)
                                     onClicked: ui.spActivate(cr.index)
                                 }
                             }
@@ -7520,7 +8661,8 @@ Scope {
                                 MouseArea {
                                     anchors.fill: parent
                                     hoverEnabled: true
-                                    onEntered: { if (ui.spSel !== ec.index) { ui.spHover = true; ui.spSel = ec.index; } }
+                                    onEntered: { if (ui.spPointerMoved && ui.spSel !== ec.index) { ui.spHover = true; ui.spSel = ec.index; } }
+                                    onPositionChanged: mouse => ui.spTryHoverSelect(this, mouse.x, mouse.y, ec.index, true)
                                     onClicked: { ui.pop = ""; root.emojiPick(ec.modelData); }
                                 }
                             }

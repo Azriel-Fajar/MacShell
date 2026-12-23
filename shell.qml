@@ -238,6 +238,7 @@ ShellRoot {
     MacBar { id: macBar; hub: sharedHub }
     MacDock { id: macDock; hub: sharedHub }
     MacWidgets { id: macWidgets; hub: sharedHub }
+    MacExpose { id: macExpose; hub: sharedHub }
     SnapPreview {}
 
     // reopen settings even when both the Dock and the Menu Bar are disabled:

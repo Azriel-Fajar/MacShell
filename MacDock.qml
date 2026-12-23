@@ -2646,8 +2646,9 @@ Scope {
                 && (ht.workspace.id === cur || String(tl.appId).toLowerCase() !== "thunar")) break;   // only Thunar is pulled here
             // hyprctl activeworkspace is the regular one even while a special workspace is open
             // Hyprland 0.55+ (Lua): hl.dsp.window.move follows the window to the workspace, like movetoworkspace
-            Quickshell.execDetached(["sh", "-c", "hyprctl dispatch \"hl.dsp.window.move({ workspace = '$(hyprctl activeworkspace -j | jq .id)', window = 'address:0x"
-                + ht.address + "' })\""]);
+            Quickshell.execDetached(["sh", "-c", "hyprctl eval \"hl.dispatch(hl.dsp.window.move({ workspace = '$(hyprctl activeworkspace -j | jq .id)', window = 'address:0x"
+                + ht.address + "' })); hl.dispatch(hl.dsp.focus({ window = 'address:0x" + ht.address
+                + "' })); hl.dispatch(hl.dsp.window.alter_zorder({ mode = 'top' }))\""]);
             return;
         }
         tl.activate();
@@ -2908,8 +2909,12 @@ Scope {
     Binding { target: root.hub; property: "dockWantsGeo"; value: root.liquidActive && root.dockEnabled }
     // window captures are admitted by the shared gate in shell.qml (hub.tlFor): 0.2 s after a window appears, one every 110 ms
 
-    // ── smart hide: which monitors have a non-floating window on their active workspace ──
+    // ── smart hide: which monitors have a tiled window, or a floating window over the Dock, on their active workspace ──
     property var busyMonitors: ({})
+    property real dockW: 0                     // resting Dock width, set by the Dock item
+    // floating windows move / resize without Hyprland events: follow the live geometry the glass already polls
+    onGlassClientsChanged: if (hideMode === "smart" && glassClients.length > 0) computeBusy(glassClients)
+    onDockWChanged: busyDebounce.restart()
     // tucked per output while a maximized window is focused there (set by hypr scripts/winctl.sh):
     //   qs -c MacShell ipc call dock hide <output> <true|false>
     property var wmBusy: ({})
@@ -2936,11 +2941,21 @@ Scope {
             var mon = monData[m];
             var ids = [mon.activeWorkspace ? mon.activeWorkspace.id : -999];
             if (mon.specialWorkspace && mon.specialWorkspace.id !== 0) ids.push(mon.specialWorkspace.id);
+            // the Dock's resting rect on this monitor (logical px): floating windows count only when they cover it
+            var sc = mon.scale || 1, mw = mon.width / sc, mh = mon.height / sc;
+            var dx0 = mon.x + (mw - dockW) / 2, dx1 = dx0 + dockW;
+            var dy0 = mon.y + mh - margin - bgHeight, dy1 = mon.y + mh;
             for (var c = 0; c < clients.length; c++) {
                 var cl = clients[c];
-                if (cl.floating || !cl.mapped || cl.hidden) continue;
+                if (!cl.mapped || cl.hidden) continue;
                 if (cl.monitor !== mon.id) continue;
-                if (ids.indexOf(cl.workspace.id) >= 0) { busy[mon.name] = true; break; }
+                if (!cl.workspace || ids.indexOf(cl.workspace.id) < 0) continue;
+                if (cl.floating) {
+                    if (!cl.at || !cl.size || dockW <= 0) continue;
+                    var x0 = cl.at[0], y0 = cl.at[1], x1 = x0 + cl.size[0], y1 = y0 + cl.size[1];
+                    if (x1 <= dx0 || x0 >= dx1 || y1 <= dy0 || y0 >= dy1) continue;
+                }
+                busy[mon.name] = true; break;
             }
         }
         busyMonitors = busy;
@@ -2968,7 +2983,11 @@ Scope {
     }
     Connections {
         target: Hyprland
-        function onRawEvent(event) { busyDebounce.restart(); tickDebounce.restart(); }
+        function onRawEvent(event) {
+            // the Dock's own screencopy emits screencast events: reacting to them rebuilds the capture and loops
+            if (event.name === "screencast" || event.name === "screencastv2") return;
+            busyDebounce.restart(); tickDebounce.restart();
+        }
     }
     Timer { id: busyDebounce; interval: 120; onTriggered: root.refreshBusy() }
 
@@ -3151,6 +3170,7 @@ Scope {
                             sourceSize.width: bd.width
                             smooth: true
                         }
+                        LiveBackdrop { anchors.fill: parent }
 
                         ListModel { id: wm }
                         Repeater {
@@ -3250,6 +3270,8 @@ Scope {
                     id: dock
                     width: row.width + root.hPad * 2
                     height: root.bgHeight
+                    onWidthChanged: if (!hh.hovered) root.dockW = width      // resting width only, not the magnified one
+                    Component.onCompleted: root.dockW = width
                     anchors.horizontalCenter: parent.horizontalCenter
                     y: ui.height - root.margin - height + (ui.tucked ? height + root.margin + 6 : 0)
                     Behavior on y { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
@@ -3450,10 +3472,29 @@ Scope {
                                     mipmap: true
                                     asynchronous: true
                                 }
+                                Rectangle {
+                                    id: iconMaskRect
+                                    visible: false
+                                    width: Math.max(1, img.width)
+                                    height: Math.max(1, img.height)
+                                    radius: width / 2
+                                    color: "black"
+                                }
+                                ShaderEffectSource {
+                                    id: iconMask
+                                    sourceItem: iconMaskRect
+                                    live: true
+                                    smooth: true
+                                    width: iconMaskRect.width
+                                    height: iconMaskRect.height
+                                    visible: false
+                                }
                                 MultiEffect {
                                     visible: !cell.isSep && !cell.thumbReady
                                     source: img
                                     anchors.fill: img
+                                    maskEnabled: true
+                                    maskSource: iconMask
                                     shadowEnabled: true
                                     shadowColor: "black"
                                     shadowOpacity: 0.32
@@ -3487,10 +3528,23 @@ Scope {
                                                                    ? implicitWidth / implicitHeight : 4 / 3
                                         width: Math.min(th.width, th.height * ar)
                                         height: width / ar
+                                        layer.enabled: true
+                                        layer.effect: MultiEffect {
+                                            maskEnabled: true
+                                            maskSource: svMask
+                                        }
+                                    }
+                                    Item {
+                                        id: svMask
+                                        visible: false
+                                        layer.enabled: true
+                                        width: sv.width
+                                        height: sv.height
+                                        Rectangle { anchors.fill: parent; radius: 8; color: "black" }
                                     }
                                     Rectangle {      // thin frame + pressed dimming
                                         anchors.fill: sv
-                                        radius: 3
+                                        radius: 8
                                         color: ma.pressed ? Qt.rgba(0, 0, 0, 0.3) : "transparent"
                                         border.width: 1
                                         border.color: root.darkMode ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(0, 0, 0, 0.28)
@@ -3510,6 +3564,19 @@ Scope {
                                     fillMode: Image.PreserveAspectFit
                                     smooth: true
                                     mipmap: true
+                                    layer.enabled: true
+                                    layer.effect: MultiEffect {
+                                        maskEnabled: true
+                                        maskSource: badgeMask
+                                    }
+                                }
+                                Item {
+                                    id: badgeMask
+                                    visible: false
+                                    layer.enabled: true
+                                    width: badge.width
+                                    height: badge.height
+                                    Rectangle { anchors.fill: parent; radius: width / 2; color: "black" }
                                 }
 
                                 Rectangle {
